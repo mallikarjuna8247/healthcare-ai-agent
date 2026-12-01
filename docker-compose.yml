@@ -1,0 +1,62 @@
+services:
+
+  db:
+    image: pgvector/pgvector:pg16
+    container_name: healthcare-ai-db
+    restart: unless-stopped
+
+    environment:
+      POSTGRES_DB: healthcare_db
+      POSTGRES_USER: healthcare_user
+      POSTGRES_PASSWORD: healthcare_dev_password
+
+    ports:
+      - "5433:5432"
+
+    volumes:
+      - healthcare_postgres_data:/var/lib/postgresql/data
+      - ./init-db:/docker-entrypoint-initdb.d:ro
+
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - pg_isready -U healthcare_user -d healthcare_db
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+
+    container_name: healthcare-ai-backend
+    restart: unless-stopped
+
+    env_file:
+      - .env
+
+    environment:
+      DATABASE_URL: postgresql+asyncpg://healthcare_user:healthcare_dev_password@db:5432/healthcare_db
+
+    ports:
+      - "8000:8000"
+
+    volumes:
+      - ./backend/app:/app/app
+
+    depends_on:
+      db:
+        condition: service_healthy
+
+    command:
+      - uvicorn
+      - app.main:app
+      - --host
+      - 0.0.0.0
+      - --port
+      - "8000"
+      - --reload
+
+volumes:
+  healthcare_postgres_data:
