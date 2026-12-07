@@ -1,0 +1,497 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Healthcare AI Agent — Researcher Dashboard</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            brand: {
+              50: '#eff6ff',
+              100: '#dbeafe',
+              500: '#0ea5e9',
+              600: '#0284c7',
+              700: '#0369a1',
+              900: '#0c4a6e',
+            },
+            clinical: {
+              normal: '#10b981',
+              warning: '#f59e0b',
+              critical: '#ef4444',
+              pending: '#6366f1',
+            },
+          },
+          borderRadius: {
+            lg: '0.75rem',
+            xl: '1rem',
+            '2xl': '1.5rem',
+          },
+          boxShadow: {
+            soft: '0 4px 20px -4px rgba(2, 132, 199, 0.15)',
+            'soft-dark': '0 4px 20px -4px rgba(0, 0, 0, 0.4)',
+          },
+          animation: {
+            'fade-in': 'fadeIn 0.3s ease-out',
+            'slide-up': 'slideUp 0.3s ease-out',
+          },
+          keyframes: {
+            fadeIn: {
+              '0%': { opacity: '0' },
+              '100%': { opacity: '1' },
+            },
+            slideUp: {
+              '0%': { opacity: '0', transform: 'translateY(20px)' },
+              '100%': { opacity: '1', transform: 'translateY(0)' },
+            },
+          },
+        },
+      }
+  </script>
+  <style>
+    body {
+      background-color: #020617;
+      color: #f8fafc;
+      font-family: 'Inter', sans-serif;
+    }
+    .glass-panel {
+      background: rgba(30, 41, 59, 0.6);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      box-shadow: 0 4px 20px -4px rgba(0, 0, 0, 0.4);
+    }
+    .glass-input {
+      background: rgba(15, 23, 42, 0.4);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      color: #f8fafc;
+    }
+    .glass-input:focus {
+      border-color: #0ea5e9;
+      outline: none;
+      box-shadow: 0 0 0 2px rgba(14, 165, 233, 0.2);
+    }
+    .btn-brand {
+      background: linear-gradient(135deg, #0ea5e9 0%, #0284c7 100%);
+      color: white;
+      box-shadow: 0 4px 20px -4px rgba(2, 132, 199, 0.15);
+    }
+    .btn-brand:hover {
+      filter: brightness(1.05);
+    }
+    .btn-emerald {
+      background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+      color: white;
+    }
+    .btn-emerald:hover {
+      filter: brightness(1.05);
+    }
+    .btn-amber {
+      background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%);
+      color: white;
+    }
+    .btn-amber:hover {
+      filter: brightness(1.05);
+    }
+    .status-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.5rem;
+      padding: 0.125rem 0.5rem;
+      border-radius: 0.375rem;
+      font-size: 0.6875rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+    .status-normal {
+      background: rgba(16, 185, 129, 0.15);
+      color: #10b981;
+      border: 1px solid rgba(16, 185, 129, 0.3);
+    }
+    .status-warning {
+      background: rgba(245, 158, 11, 0.15);
+      color: #f59e0b;
+      border: 1px solid rgba(245, 158, 11, 0.3);
+    }
+    .status-critical {
+      background: rgba(239, 68, 68, 0.15);
+      color: #ef4444;
+      border: 1px solid rgba(239, 68, 68, 0.3);
+    }
+    .status-pending {
+      background: rgba(99, 102, 241, 0.15);
+      color: #6366f1;
+      border: 1px solid rgba(99, 102, 241, 0.3);
+    }
+    .card {
+      background: rgba(30, 41, 59, 0.6);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 1rem;
+      padding: 1.5rem;
+      box-shadow: 0 4px 20px -4px rgba(0, 0, 0, 0.4);
+    }
+    .card-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 1.5rem;
+    }
+    .card-title {
+      font-size: 1.125rem;
+      font-weight: 600;
+    }
+    .ai-agent-card {
+      background: linear-gradient(135deg, rgba(2, 132, 199, 0.15) 0%, rgba(3, 105, 161, 0.15) 100%);
+      border: 1px solid rgba(14, 165, 233, 0.3);
+    }
+    .ai-agent-header {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+      margin-bottom: 1rem;
+    }
+    .ai-agent-header .ai-agent-icon {
+      width: 32px;
+      height: 32px;
+      border-radius: 8px;
+      background: #0ea5e9;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: white;
+    }
+    .patient-row {
+      display: flex;
+      align-items: center;
+      gap: 1rem;
+      padding: 1rem;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+      transition: all 0.2s ease;
+    }
+    .patient-row:last-child {
+      border-bottom: none;
+    }
+    .avatar {
+      width: 48px;
+      height: 48px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, #0ea5e9 0%, #0284c7 100%);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: white;
+      font-weight: 600;
+    }
+    .modal {
+      display: none;
+      position: fixed;
+      inset: 0;
+      z-index: 50;
+      background: rgba(0, 0, 0, 0.5);
+      backdrop-filter: blur(4px);
+    }
+    .modal.open {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .modal-content {
+      background: rgba(15, 23, 42, 0.95);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 1rem;
+      padding: 1.5rem;
+      max-width: 480px;
+      width: 90%;
+      max-height: 80vh;
+      overflow-y: auto;
+      box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5);
+    }
+    .modal-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 1rem;
+    }
+    .close-btn {
+      background: none;
+      border: none;
+      color: #94a3b8;
+      cursor: pointer;
+    }
+    .close-btn:hover {
+      color: #ffffff;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col selection:bg-brand-500 selection:text-white">
+  <header class="h-16 border-b border-slate-800 bg-slate-950/80 backdrop-blur-md flex items-center justify-between px-6 z-20">
+    <div class="flex items-center gap-4">
+      <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-brand-600 to-brand-900 flex items-center justify-center shadow-lg shadow-brand-500/30">
+        <i data-lucide="activity" class="w-6 h-6 text-white"></i>
+      </div>
+      <div>
+        <h1 class="text-lg font-bold text-white">Research Dashboard</h1>
+        <p class="text-xs text-slate-400">Your AI-powered research workspace</p>
+      </div>
+    </div>
+    <div class="flex items-center justify-end pt-4">
+      <button class="w-10 h-10 rounded-lg bg-brand-500/20 flex items-center justify-center text-white hover:bg-brand-600 transition-colors" title="Logout" onclick="logout()">
+        <i data-lucide="logout" class="w-4 h-4"></i>
+      </button>
+    </div>
+  </header>
+
+  <div class="flex-1 flex items-center justify-center p-8">
+    <div class="w-full max-w-5xl bg-slate-950 rounded-xl shadow-lg p-8 flex flex-col h-[calc(100vh-4rem)] overflow-hidden">
+      <div class="overflow-y-auto flex-1">
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-6">
+          <!-- Total Cohorts -->
+          <div class="glass-panel rounded-xl p-6">
+            <div class="flex items-center justify-between">
+              <div>
+                <p class="text-xs text-slate-400 uppercase tracking-tighter">Active Cohorts</p>
+                <p class="text-3xl font-bold text-white">42</p>
+              </div>
+              <div class="w-12 h-12 rounded-xl bg-brand-500/20 flex items-center justify-center text-brand-400">
+                <i data-lucide="users" class="w-6 h-6"></i>
+              </div>
+            </div>
+            <div class="mt-2 flex items-center gap-1">
+              <span class="text-xs text-emerald-400 font-medium">
+                <i data-lucide="trending-up" class="w-3 h-3"></i> +3 this month
+              </span>
+            </div>
+          </div>
+          <!-- Total Patients -->
+          <div class="glass-panel rounded-xl p-6">
+            <div class="flex items-center justify-between">
+              <div>
+                <p class="text-xs text-slate-400 uppercase tracking-tighter">Total Patients</p>
+                <p class="text-3xl font-bold text-white">15,842</p>
+              </div>
+              <div class="w-12 h-12 rounded-xl bg-emerald-500/20 flex items-center justify-center text-emerald-400">
+                <i data-lucide="user" class="w-6 h-6"></i>
+              </div>
+            </div>
+            <div class="mt-2 flex items-center gap-1">
+              <span class="text-xs text-slate-400 font-medium">
+                <i data-lucide="database" class="w-3 h-3"></i> De-identified
+              </span>
+            </div>
+          </div>
+          <!-- Datasets -->
+          <div class="glass-panel rounded-xl p-6">
+            <div class="flex items-center justify-between">
+              <div>
+                <p class="text-xs text-slate-400 uppercase tracking-tighter">Datasets</p>
+                <p class="text-3xl font-bold text-white">18</p>
+              </div>
+              <div class="w-12 h-12 rounded-xl bg-amber-500/20 flex items-center justify-center text-amber-400">
+                <i data-lucide="database" class="w-6 h-6"></i>
+              </div>
+            </div>
+            <div class="mt-2 flex items-center gap-1">
+              <span class="text-xs text-slate-400 font-medium">
+                <i data-lucide="hard-drive" class="w-3 h-3"></i> 2.4 TB
+              </span>
+            </div>
+          </div>
+          <!-- Exports -->
+          <div class="glass-panel rounded-xl p-6">
+            <div class="flex items-center justify-between">
+              <div>
+                <p class="text-xs text-slate-400 uppercase tracking-tighter">Exports This Month</p>
+                <p class="text-3xl font-bold text-white">12</p>
+              </div>
+              <div class="w-12 h-12 rounded-xl bg-purple-500/20 flex items-center justify-center text-purple-400">
+                <i data-lucide="download" class="w-6 h-6"></i>
+              </div>
+            </div>
+            <div class="mt-2 flex items-center gap-1">
+              <span class="text-xs text-slate-400 font-medium">
+                <i data-lucide="clock" class="w-3 h-3"></i> Last: 2 hours ago
+              </span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Main Content Grid -->
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          <!-- Cohort Builder (Left Column) -->
+          <div class="lg:col-span-2">
+            <div class="glass-panel rounded-xl overflow-hidden flex flex-col h-full">
+              <div class="p-6 border-b border-slate-800 flex items-center justify-between">
+                <h2 class="text-lg font-bold text-white">Cohort Builder</h2>
+                <button class="w-9 h-9 rounded-lg glass-panel flex items-center justify-center text-slate-400 hover:text-white transition-colors">
+                  <i data-lucide="filter" class="w-4 h-4"></i>
+                </button>
+              </div>
+              <div class="p-6 overflow-y-auto flex-1">
+                <div class="space-y-3">
+                  <div class="glass-panel p-4 rounded-lg">
+                    <div class="flex items-center justify-between mb-2">
+                      <div>
+                        <p class="text-sm font-medium text-white">Diabetes Prevention Program</p>
+                        <p class="text-xs text-slate-400">Type 2 Diabetes • Age 40-75</p>
+                      </div>
+                      <span class="status-chip status-normal">Active</span>
+                    </div>
+                    <div class="mt-3 flex gap-2">
+                      <button onclick="exportCohort('Diabetes Prevention Program')" class="btn-emerald px-3 py-2 rounded-lg text-xs font-medium flex items-center gap-1">
+                        <i data-lucide="download" class="w-3 h-3"></i> Export CSV
+                      </button>
+                      <button class="text-xs text-brand-400 hover:text-brand-500 px-3 py-2 rounded bg-brand-500/10 border border-brand-500/20">Edit</button>
+                    </div>
+                  </div>
+                  <div class="glass-panel p-4 rounded-lg">
+                    <div class="flex items-center justify-between mb-2">
+                      <div>
+                        <p class="text-sm font-medium text-white">Cancer Immunology Study</p>
+                        <p class="text-xs text-slate-400">Solid Tumors • Stage III-IV</p>
+                      </div>
+                      <span class="status-chip status-pending">Pending Review</span>
+                    </div>
+                    <div class="mt-3 flex gap-2">
+                      <button onclick="exportCohort('Cancer Immunology Study')" class="btn-brand px-3 py-2 rounded-lg text-xs font-medium flex items-center gap-1">
+                        <i data-lucide="download" class="w-3 h-3"></i> Export JSON
+                      </button>
+                      <button class="text-xs text-brand-400 hover:text-brand-500 px-3 py-2 rounded bg-brand-500/10 border border-brand-500/20">Edit</button>
+                    </div>
+                  </div>
+                  <div class="glass-panel p-4 rounded-lg">
+                    <div class="flex items-center justify-between mb-2">
+                      <div>
+                        <p class="text-sm font-medium text-white">Cardiovascular Risk Study</p>
+                        <p class="text-xs text-slate-400">Hypertension • Age 50+</p>
+                      </div>
+                      <span class="status-chip status-normal">Active</span>
+                    </div>
+                    <div class="mt-3 flex gap-2">
+                      <button onclick="exportCohort('Cardiovascular Risk Study')" class="btn-emerald px-3 py-2 rounded-lg text-xs font-medium flex items-center gap-1">
+                        <i data-lucide="download" class="w-3 h-3"></i> Export CSV
+                      </button>
+                      <button class="text-xs text-brand-400 hover:text-brand-500 px-3 py-2 rounded bg-brand-500/10 border border-brand-500/20">Edit</button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- AI Research Assistant (Right Column) -->
+          <div class="lg:col-span-1">
+            <div class="glass-panel rounded-xl p-6 ai-agent-card">
+              <div class="ai-agent-header">
+                <div class="ai-agent-icon">
+                  <i data-lucide="robot" class="w-5 h-5"></i>
+                </div>
+                <div>
+                  <h4 class="text-sm font-bold text-brand-400">AI Research Assistant</h4>
+                  <p class="text-xs text-slate-400">Active • Analyzing 42 cohorts</p>
+                </div>
+              </div>
+              <div class="space-y-4">
+                <div class="glass-panel p-4 rounded-lg border-l-4 border-brand-500">
+                  <p class="text-xs text-brand-400 font-bold uppercase mb-2">🚨 Alert</p>
+                  <p class="text-sm text-white mb-2">Data quality issue detected in Cohort B: missing values in 12% of samples.</p>
+                  <div class="flex gap-2">
+                    <button class="text-xs text-white bg-brand-600 px-3 py-1.5 rounded hover:bg-brand-700">Clean Data</button>
+                    <button class="text-xs text-brand-400 hover:text-brand-500 px-3 py-1 rounded bg-brand-500/10 border border-brand-500/20">Dismiss</button>
+                  </div>
+                </div>
+                <div class="glass-panel p-3 rounded-lg">
+                  <p class="text-xs text-brand-400 font-bold mb-1">💡 Recommendation</p>
+                  <p class="text-sm text-white">Cohort A shows 15% greater reduction in HbA1c vs. control group (p&lt;0.01). Consider expanding sample size.</p>
+                  <div class="flex gap-2">
+                    <button class="text-xs text-white bg-emerald-600 px-3 py-1.5 rounded hover:bg-emerald-700">Create Study</button>
+                    <button class="text-xs text-emerald-400 hover:text-emerald-500 px-3 py-1 rounded bg-emerald-500/10 border border-emerald-500/20">Dismiss</button>
+                  </div>
+                </div>
+                <div class="glass-panel p-3 rounded-lg">
+                  <p class="text-xs text-brand-400 font-bold mb-1">📋 Research Insights</p>
+                  <p class="text-sm text-white">Cancer Immunology Study: 3 patients showing complete response. Recommend genomic sequencing.</p>
+                  <div class="flex gap-2">
+                    <button class="text-xs text-white bg-purple-600 px-3 py-1.5 rounded hover:bg-purple-700">Request Analysis</button>
+                    <button class="text-xs text-purple-400 hover:text-purple-500 px-3 py-1 rounded bg-purple-500/10 border border-purple-500/20">Dismiss</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Export Tools -->
+            <div class="glass-panel rounded-xl p-6">
+              <h2 class="text-lg font-bold text-white mb-4">Export Tools</h2>
+              <div class="space-y-4">
+                <div class="glass-panel p-4 rounded-lg">
+                  <div class="flex items-center justify-between mb-2">
+                    <p class="text-sm font-medium text-white">Export Format</p>
+                  </div>
+                  <div class="space-y-2">
+                    <label class="flex items-center gap-2 cursor-pointer">
+                      <input type="radio" name="exportFormat" value="csv" class="text-brand-500" checked>
+                      <span class="text-sm text-slate-300">CSV (.csv)</span>
+                    </label>
+                    <label class="flex items-center gap-2 cursor-pointer">
+                      <input type="radio" name="exportFormat" value="json" class="text-brand-500">
+                      <span class="text-sm text-slate-300">JSON (.json)</span>
+                    </label>
+                    <label class="flex items-center gap-2 cursor-pointer">
+                      <input type="radio" name="exportFormat" value="xlsx" class="text-brand-500">
+                      <span class="text-sm text-slate-300">Excel (.xlsx)</span>
+                    </label>
+                  </div>
+                </div>
+                <div class="glass-panel p-4 rounded-lg">
+                  <div class="flex items-center justify-between mb-2">
+                    <p class="text-sm font-medium text-white">De-identification Level</p>
+                  </div>
+                  <div class="space-y-2">
+                    <label class="flex items-center gap-2 cursor-pointer">
+                      <input type="radio" name="deidLevel" value="full" class="text-brand-500" checked>
+                      <span class="text-sm text-slate-300">Full (HIPAA Safe Harbor)</span>
+                    </label>
+                    <label class="flex items-center gap-2 cursor-pointer">
+                      <input type="radio" name="deidLevel" value="partial" class="text-brand-500">
+                      <span class="text-sm text-slate-300">Partial (Limited Data Set)</span>
+                    </label>
+                  </div>
+                </div>
+                <div class="flex justify-end">
+                  <button class="btn-brand px-6 py-2 rounded-lg font-medium">Export Dataset</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    function logout() {
+      localStorage.removeItem('hcai_role');
+      window.location.href = 'login.html';
+    }
+
+    function exportCohort(cohortName) {
+      alert(`Exporting ${cohortName} cohort...`);
+      // In production, this would trigger a file download of the cohort data
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+      lucide.createIcons();
+    });
+  </script>
+</body>
+</html>

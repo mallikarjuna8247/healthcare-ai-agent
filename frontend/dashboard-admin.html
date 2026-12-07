@@ -1,0 +1,516 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Healthcare AI Agent — Administrator Dashboard</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            brand: {
+              50: '#eff6ff',
+              100: '#dbeafe',
+              500: '#0ea5e9',
+              600: '#0284c7',
+              700: '#0369a1',
+              900: '#0c4a6e',
+            },
+            clinical: {
+              normal: '#10b981',
+              warning: '#f59e0b',
+              critical: '#ef4444',
+              pending: '#6366f1',
+            },
+          },
+          borderRadius: {
+            lg: '0.75rem',
+            xl: '1rem',
+            '2xl': '1.5rem',
+          },
+          boxShadow: {
+            soft: '0 4px 20px -4px rgba(2, 132, 199, 0.15)',
+            'soft-dark': '0 4px 20px -4px rgba(0, 0, 0, 0.4)',
+          },
+          animation: {
+            'fade-in': 'fadeIn 0.3s ease-out',
+            'slide-up': 'slideUp 0.3s ease-out',
+          },
+          keyframes: {
+            fadeIn: {
+              '0%': { opacity: '0' },
+              '100%': { opacity: '1' },
+            },
+            slideUp: {
+              '0%': { opacity: '0', transform: 'translateY(20px)' },
+              '100%': { opacity: '1', transform: 'translateY(0)' },
+            },
+          },
+        },
+      }
+  </script>
+  <style>
+    body {
+      background-color: #020617;
+      color: #f8fafc;
+      font-family: 'Inter', sans-serif;
+    }
+    .glass-panel {
+      background: rgba(30, 41, 59, 0.6);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      box-shadow: 0 4px 20px -4px rgba(0, 0, 0, 0.4);
+    }
+    .glass-input {
+      background: rgba(15, 23, 42, 0.4);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      color: #f8fafc;
+    }
+    .glass-input:focus {
+      border-color: #0ea5e9;
+      outline: none;
+      box-shadow: 0 0 0 2px rgba(14, 165, 233, 0.2);
+    }
+    .btn-brand {
+      background: linear-gradient(135deg, #0ea5e9 0%, #0284c7 100%);
+      color: white;
+      box-shadow: 0 4px 20px -4px rgba(2, 132, 199, 0.15);
+    }
+    .btn-brand:hover {
+      filter: brightness(1.05);
+    }
+    .btn-emerald {
+      background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+      color: white;
+    }
+    .btn-emerald:hover {
+      filter: brightness(1.05);
+    }
+    .btn-amber {
+      background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%);
+      color: white;
+    }
+    .btn-amber:hover {
+      filter: brightness(1.05);
+    }
+    .status-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.5rem;
+      padding: 0.125rem 0.5rem;
+      border-radius: 0.375rem;
+      font-size: 0.6875rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+    .status-normal {
+      background: rgba(16, 185, 129, 0.15);
+      color: #10b981;
+      border: 1px solid rgba(16, 185, 129, 0.3);
+    }
+    .status-warning {
+      background: rgba(245, 158, 11, 0.15);
+      color: #f59e0b;
+      border: 1px solid rgba(245, 158, 11, 0.3);
+    }
+    .status-critical {
+      background: rgba(239, 68, 68, 0.15);
+      color: #ef4444;
+      border: 1px solid rgba(239, 68, 68, 0.3);
+    }
+    .status-pending {
+      background: rgba(99, 102, 241, 0.15);
+      color: #6366f1;
+      border: 1px solid rgba(99, 102, 241, 0.3);
+    }
+    .card {
+      background: rgba(30, 41, 59, 0.6);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 1rem;
+      padding: 1.5rem;
+      box-shadow: 0 4px 20px -4px rgba(0, 0, 0, 0.4);
+    }
+    .card-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 1.5rem;
+    }
+    .card-title {
+      font-size: 1.125rem;
+      font-weight: 600;
+    }
+    .ai-agent-card {
+      background: linear-gradient(135deg, rgba(2, 132, 199, 0.15) 0%, rgba(3, 105, 161, 0.15) 100%);
+      border: 1px solid rgba(14, 165, 233, 0.3);
+    }
+    .ai-agent-header {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+      margin-bottom: 1rem;
+    }
+    .ai-agent-header .ai-agent-icon {
+      width: 32px;
+      height: 32px;
+      border-radius: 8px;
+      background: #0ea5e9;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: white;
+    }
+    .claim-row {
+      display: flex;
+      align-items: center;
+      gap: 1rem;
+      padding: 1rem;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+      transition: all 0.2s ease;
+    }
+    .claim-row:last-child {
+      border-bottom: none;
+    }
+    .claim-row:hover {
+      background: rgba(255, 255, 255, 0.03);
+    }
+    .avatar {
+      width: 48px;
+      height: 48px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, #0ea5e9 0%, #0284c7 100%);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: white;
+      font-weight: 600;
+    }
+    .modal {
+      display: none;
+      position: fixed;
+      inset: 0;
+      z-index: 50;
+      background: rgba(0, 0, 0, 0.5);
+      backdrop-filter: blur(4px);
+    }
+    .modal.open {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .modal-content {
+      background: rgba(15, 23, 42, 0.95);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 1rem;
+      padding: 1.5rem;
+      max-width: 480px;
+      width: 90%;
+      max-height: 80vh;
+      overflow-y: auto;
+      box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5);
+    }
+    .modal-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 1rem;
+    }
+    .close-btn {
+      background: none;
+      border: none;
+      color: #94a3b8;
+      cursor: pointer;
+    }
+    .close-btn:hover {
+      color: #ffffff;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col selection:bg-brand-500 selection:text-white">
+  <header class="h-16 border-b border-slate-800 bg-slate-950/80 backdrop-blur-md flex items-center justify-between px-6 z-20">
+    <div class="flex items-center gap-4">
+      <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-brand-600 to-brand-900 flex items-center justify-center shadow-lg shadow-brand-500/30">
+        <i data-lucide="activity" class="w-6 h-6 text-white"></i>
+      </div>
+      <div>
+        <h1 class="text-lg font-bold text-white">Administrator Dashboard</h1>
+        <p class="text-xs text-slate-400">Your AI-powered administrative workspace</p>
+      </div>
+    </div>
+    <div class="flex items-center justify-end pt-4">
+      <button class="w-10 h-10 rounded-lg bg-brand-500/20 flex items-center justify-center text-white hover:bg-brand-600 transition-colors" title="Logout" onclick="logout()">
+        <i data-lucide="logout" class="w-4 h-4"></i>
+      </button>
+    </div>
+  </header>
+
+  <div class="flex-1 flex items-center justify-center p-8">
+    <div class="w-full max-w-5xl bg-slate-950 rounded-xl shadow-lg p-8 flex flex-col overflow-y-auto min-h-[300px]">
+      <div class="overflow-y-auto flex-1">
+        <div class="grid grid-cols-1 md:grid-cols-4 gap-6 mb-6">
+          <!-- Total Revenue -->
+          <div class="glass-panel rounded-xl p-6">
+            <div class="flex items-center justify-between">
+              <div>
+                <p class="text-xs text-slate-400 uppercase tracking-tighter">Total Revenue</p>
+                <p class="text-3xl font-bold text-white">$452,000.00</p>
+              </div>
+              <div class="w-12 h-12 rounded-xl bg-emerald-500/20 flex items-center justify-center text-emerald-400">
+                <i data-lucide="dollar-sign" class="w-6 h-6"></i>
+              </div>
+            </div>
+            <div class="mt-2 flex items-center gap-1">
+              <span class="text-xs text-emerald-400 font-medium">
+                <i data-lucide="trending-up" class="w-3 h-3"></i> +12% from last month
+              </span>
+            </div>
+          </div>
+        </div>
+        <!-- Pending Claims -->
+        <div class="glass-panel rounded-xl p-6">
+          <div class="flex items-center justify-between">
+            <div>
+              <p class="text-xs text-slate-400 uppercase tracking-tighter">Pending Claims</p>
+              <p class="text-3xl font-bold text-white">42</p>
+            </div>
+            <div class="w-12 h-12 rounded-xl bg-amber-500/20 flex items-center justify-center text-amber-400">
+              <i data-lucide="file-text" class="w-6 h-6"></i>
+            </div>
+          </div>
+          <div class="mt-2 flex items-center gap-1">
+            <span class="text-xs text-amber-400 font-medium">
+              <i data-lucide="clock" class="w-3 h-3"></i> Requires review
+            </span>
+          </div>
+        </div>
+        <!-- Active Users -->
+        <div class="glass-panel rounded-xl p-6">
+          <div class="flex items-center justify-between">
+            <div>
+              <p class="text-xs text-slate-400 uppercase tracking-tighter">Active Users</p>
+              <p class="text-3xl font-bold text-white">1,247</p>
+            </div>
+            <div class="w-12 h-12 rounded-xl bg-brand-500/20 flex items-center justify-center text-brand-400">
+              <i data-lucide="users" class="w-6 h-6"></i>
+            </div>
+          </div>
+          <div class="mt-2 flex items-center gap-1">
+            <span class="text-xs text-slate-400 font-medium">
+              <i data-lucide="calendar" class="w-3 h-3"></i> Last 30 days
+            </span>
+          </div>
+        </div>
+        <!-- System Uptime -->
+        <div class="glass-panel rounded-xl p-6">
+          <div class="flex items-center justify-between">
+            <div>
+              <p class="text-xs text-slate-400 uppercase tracking-tighter">System Uptime</p>
+              <p class="text-3xl font-bold text-white">99.98%</p>
+            </div>
+            <div class="w-12 h-12 rounded-xl bg-emerald-500/20 flex items-center justify-center text-emerald-400">
+              <i data-lucide="monitor" class="w-6 h-6"></i>
+            </div>
+          </div>
+          <div class="mt-2 flex items-center gap-1">
+            <span class="text-xs text-emerald-400 font-medium">
+              <i data-lucide="clock" class="w-3 h-3"></i> 7 days 12 hrs
+            </span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Main Content Grid -->
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <!-- Claims Approval (Left Column) -->
+        <div class="lg:col-span-2">
+          <div class="glass-panel rounded-xl overflow-hidden flex flex-col h-full">
+            <div class="p-6 border-b border-slate-800 flex items-center justify-between">
+              <h2 class="text-lg font-bold text-white">Claims Approval Queue</h2>
+              <button class="w-9 h-9 rounded-lg glass-panel flex items-center justify-center text-slate-400 hover:text-white transition-colors">
+                <i data-lucide="filter" class="w-4 h-4"></i>
+              </button>
+            </div>
+            <div class="p-6 overflow-y-auto flex-1">
+              <div class="space-y-3">
+                <!-- Claim 1 -->
+                <div class="claim-row">
+                  <div class="avatar">JW</div>
+                  <div class="flex-1">
+                    <div class="flex items-center justify-between mb-1">
+                      <p class="text-sm font-medium text-white">Claim #HC-2025-00142</p>
+                      <span class="status-chip status-pending">Pending</span>
+                    </div>
+                    <p class="text-xs text-slate-400">Patient: Mr. James Walsh • Cardiology</p>
+                    <p class="text-xs text-slate-400">Amount: $2,450.00 • CPT: 99214</p>
+                  </div>
+                  <div class="flex gap-2">
+                    <button onclick="approveClaim('HC-2025-00142')" class="btn-emerald px-3 py-2 rounded-lg text-xs font-medium">Approve</button>
+                    <button class="text-xs text-slate-400 hover:text-white px-3 py-2 rounded bg-white/5 border border-white/10">Deny</button>
+                  </div>
+                </div>
+                <!-- Claim 2 -->
+                <div class="claim-row">
+                  <div class="avatar">ER</div>
+                  <div class="flex-1">
+                    <div class="flex items-center justify-between mb-1">
+                      <p class="text-sm font-medium text-white">Claim #HC-2025-00143</p>
+                      <span class="status-chip status-warning">Under Review</span>
+                    </div>
+                    <p class="text-xs text-slate-400">Patient: Mrs. Elena Rodriguez • Radiology</p>
+                    <p class="text-xs text-slate-400">Amount: $1,200.00 • CPT: 71020</p>
+                  </div>
+                  <div class="flex gap-2">
+                    <button onclick="approveClaim('HC-2025-00143')" class="btn-emerald px-3 py-2 rounded-lg text-xs font-medium">Approve</button>
+                    <button class="text-xs text-slate-400 hover:text-white px-3 py-2 rounded bg-white/5 border border-white/10">Deny</button>
+                  </div>
+                </div>
+                <!-- Claim 3 -->
+                <div class="claim-row">
+                  <div class="avatar">JC</div>
+                  <div class="flex-1">
+                    <div class="flex items-center justify-between mb-1">
+                      <p class="text-sm font-medium text-white">Claim #HC-2025-00144</p>
+                      <span class="status-chip status-normal">Approved</span>
+                    </div>
+                    <p class="text-xs text-slate-400">Patient: Mr. John Carter • Surgery</p>
+                    <p class="text-xs text-slate-400">Amount: $8,900.00 • CPT: 33510</p>
+                  </div>
+                  <div class="flex gap-2">
+                    <button class="text-xs text-emerald-400 hover:text-emerald-500">View Details</button>
+                    <button class="text-xs text-slate-400 hover:text-white">Download PDF</button>
+                  </div>
+                </div>
+                <!-- Claim 4 -->
+                <div class="claim-row">
+                  <div class="avatar">SR</div>
+                  <div class="flex-1">
+                    <div class="flex items-center justify-between mb-1">
+                      <p class="text-sm font-medium text-white">Claim #HC-2025-00145</p>
+                      <span class="status-chip status-pending">Pending</span>
+                    </div>
+                    <p class="text-xs text-slate-400">Patient: Ms. Sarah Roberts • Lab</p>
+                    <p class="text-xs text-slate-400">Amount: $450.00 • CPT: 85025</p>
+                  </div>
+                  <div class="flex gap-2">
+                    <button onclick="approveClaim('HC-2025-00145')" class="btn-emerald px-3 py-2 rounded-lg text-xs font-medium">Approve</button>
+                    <button class="text-xs text-slate-400 hover:text-white px-3 py-2 rounded bg-white/5 border border-white/10">Deny</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Billing Overview (Right Column Top) -->
+        <div class="lg:col-span-1">
+          <div class="glass-panel rounded-xl p-6">
+            <h2 class="text-lg font-bold text-white mb-4">Billing Overview</h2>
+            <div class="space-y-6">
+              <div class="glass-panel p-4 rounded-lg">
+                <div class="flex items-center justify-between mb-2">
+                  <p class="text-sm font-medium text-white">Total Billed</p>
+                  <p class="text-sm font-bold text-white">$452,000.00</p>
+                </div>
+                <div class="w-full bg-slate-800 h-2 rounded-full overflow-hidden mb-2">
+                  <div class="bg-brand-500 h-2 w-[85%]"></div>
+                </div>
+                <p class="text-xs text-slate-400">85% of monthly target achieved</p>
+              </div>
+              <div class="glass-panel p-4 rounded-lg">
+                <div class="flex items-center justify-between mb-2">
+                  <p class="text-sm font-medium text-white">Collected</p>
+                  <p class="text-sm font-bold text-white">$385,000.00</p>
+                </div>
+                <div class="w-full bg-slate-800 h-2 rounded-full overflow-hidden mb-2">
+                  <div class="bg-emerald-500 h-2 w-[85%]"></div>
+                </div>
+                <p class="text-xs text-slate-400">85% collection rate</p>
+              </div>
+              <div class="glass-panel p-4 rounded-lg">
+                <div class="flex items-center justify-between mb-2">
+                  <p class="text-sm font-medium text-white">Outstanding</p>
+                  <p class="text-sm font-bold text-amber-400">$67,000.00</p>
+                </div>
+                <div class="w-full bg-slate-800 h-2 rounded-full overflow-hidden mb-2">
+                  <div class="bg-amber-500 h-2 w-[15%]"></div>
+                </div>
+                <p class="text-xs text-slate-400">15% outstanding balance</p>
+              </div>
+            </div>
+          </div>
+
+          <!-- User Management -->
+          <div class="glass-panel rounded-xl p-6">
+            <h2 class="text-lg font-bold text-white mb-4">User Management</h2>
+            <div class="space-y-4">
+              <div class="glass-panel p-3 rounded-lg flex items-center justify-between">
+                <div class="flex items-center gap-3">
+                  <div class="w-8 h-8 rounded-full bg-brand-500/20 flex items-center justify-center text-brand-400">
+                    <i data-lucide="user-md" class="w-4 h-4"></i>
+                  </div>
+                  <div class="flex-1">
+                    <p class="text-sm font-medium text-white">Dr. Sarah Chen</p>
+                    <p class="text-xs text-slate-400">Cardiologist • Active</p>
+                  </div>
+                </div>
+                <span class="status-chip status-normal">Active</span>
+              </div>
+              <div class="glass-panel p-3 rounded-lg flex items-center justify-between">
+                <div class="flex items-center gap-3">
+                  <div class="w-8 h-8 rounded-full bg-emerald-500/20 flex items-center justify-center text-emerald-400">
+                    <i data-lucide="user" class="w-4 h-4"></i>
+                  </div>
+                  <div class="flex-1">
+                    <p class="text-sm font-medium text-white">John Martinez</p>
+                    <p class="text-xs text-slate-400">Patient • Active</p>
+                  </div>
+                </div>
+                <span class="status-chip status-normal">Active</span>
+              </div>
+              <div class="glass-panel p-3 rounded-lg flex items-center justify-between">
+                <div class="flex items-center gap-3">
+                  <div class="w-8 h-8 rounded-full bg-amber-500/20 flex items-center justify-center text-amber-400">
+                    <i data-lucide="user" class="w-4 h-4"></i>
+                  </div>
+                  <div class="flex-1">
+                    <p class="text-sm font-medium text-white">Dr. Emily Parker</p>
+                    <p class="text-xs text-slate-400">Anesthesiologist • On Leave</p>
+                  </div>
+                </div>
+                <span class="status-chip status-warning">On Leave</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    function logout() {
+      localStorage.removeItem('hcai_role');
+      window.location.href = 'login.html';
+    }
+
+    function approveClaim(claimId) {
+      alert(`Claim ${claimId} approved successfully!`);
+      // In production, this would call your API to update the claim status
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+      lucide.createIcons();
+    });
+  </script>
+</body>
+</html>

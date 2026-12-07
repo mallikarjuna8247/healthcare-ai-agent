@@ -1,0 +1,470 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Healthcare AI Agent — Clinician Dashboard</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            brand: { 50: '#eff6ff', 100: '#dbeafe', 500: '#0ea5e9', 600: '#0284c7', 700: '#0369a1', 900: '#0c4a6e' },
+            clinical: { normal: '#10b981', warning: '#f59e0b', critical: '#ef4444', pending: '#6366f1' },
+          },
+          borderRadius: { lg: '0.75rem', xl: '1rem', '2xl': '1.5rem' },
+          boxShadow: { soft: '0 4px 20px -4px rgba(2, 132, 199, 0.15)', 'soft-dark': '0 4px 20px -4px rgba(0, 0, 0, 0.4)' },
+        },
+      },
+    }
+  </script>
+  <style>
+    body { background-color: #020617; color: #f8fafc; font-family: 'Inter', sans-serif; overflow-y: auto; }
+    .glass-panel { background: rgba(30, 41, 59, 0.6); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); border: 1px solid rgba(255,255,255,0.08); box-shadow: 0 4px 20px -4px rgba(0,0,0,0.4); }
+    .glass-input { background: rgba(15, 23, 42, 0.4); border: 1px solid rgba(255,255,255,0.12); color: #f8fafc; }
+    .glass-input:focus { border-color: #0ea5e9; outline: none; box-shadow: 0 0 0 2px rgba(14,165,233,0.2); }
+    .btn-brand { background: linear-gradient(135deg, #0ea5e9 0%, #0284c7 100%); color: white; box-shadow: 0 4px 20px -4px rgba(2,132,199,0.15); }
+    .btn-brand:hover { filter: brightness(1.05); }
+    .btn-emerald { background: linear-gradient(135deg, #10b981 0%, #059669 100%); color: white; }
+    .btn-emerald:hover { filter: brightness(1.05); }
+    .status-chip { display: inline-flex; align-items: center; gap: 0.5rem; padding: 0.125rem 0.5rem; border-radius: 0.375rem; font-size: 0.6875rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; }
+    .status-normal { background: rgba(16,185,129,0.15); color: #10b981; border: 1px solid rgba(16,185,129,0.3); }
+    .status-warning { background: rgba(245,158,11,0.15); color: #f59e0b; border: 1px solid rgba(245,158,11,0.3); }
+    .status-critical { background: rgba(239,68,68,0.15); color: #ef4444; border: 1px solid rgba(239,68,68,0.3); }
+    .status-pending { background: rgba(99,102,241,0.15); color: #6366f1; border: 1px solid rgba(99,102,241,0.3); }
+    .card { background: rgba(30,41,59,0.6); border: 1px solid rgba(255,255,255,0.08); border-radius: 1rem; padding: 1.5rem; box-shadow: 0 4px 20px -4px rgba(0,0,0,0.4); }
+    .card-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem; }
+    .card-title { font-size: 1.125rem; font-weight: 600; }
+    .ai-agent-card { background: linear-gradient(135deg, rgba(2,132,199,0.15) 0%, rgba(3,105,161,0.15) 100%); border: 1px solid rgba(14,165,233,0.3); }
+    .ai-agent-header { display: flex; align-items: center; gap: 0.75rem; margin-bottom: 1rem; }
+    .ai-agent-icon { width: 32px; height: 32px; border-radius: 8px; background: #0ea5e9; display: flex; align-items: center; justify-content: center; color: white; }
+    .patient-row { display: flex; align-items: center; gap: 1rem; padding: 1rem; border-bottom: 1px solid rgba(255,255,255,0.05); transition: all 0.2s ease; }
+    .patient-row:last-child { border-bottom: none; }
+    .patient-row:hover { background: rgba(255,255,255,0.03); }
+    .surgery-row { display: flex; align-items: center; gap: 1rem; padding: 1rem; border-bottom: 1px solid rgba(255,255,255,0.05); transition: all 0.2s ease; }
+    .surgery-row:last-child { border-bottom: none; }
+    .surgery-row:hover { background: rgba(255,255,255,0.03); }
+    .avatar { width: 48px; height: 48px; border-radius: 50%; background: linear-gradient(135deg, #0ea5e9 0%, #0284c7 100%); display: flex; align-items: center; justify-content: center; color: white; font-weight: 600; }
+    .modal { display: none; position: fixed; inset: 0; z-index: 50; background: rgba(0,0,0,0.5); backdrop-filter: blur(4px); }
+    .modal.open { display: flex; align-items: center; justify-content: center; }
+    .modal-content { background: rgba(15,23,42,0.95); border: 1px solid rgba(255,255,255,0.1); border-radius: 1rem; padding: 1.5rem; max-width: 480px; width: 90%; max-height: 80vh; overflow-y: auto; box-shadow: 0 25px 50px -12px rgba(0,0,0,0.5); }
+    .modal-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; }
+    .close-btn { background: none; border: none; color: #94a3b8; cursor: pointer; }
+    .close-btn:hover { color: #ffffff; }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col overflow-hidden">
+  <header class="h-16 border-b border-slate-800 bg-slate-950/80 backdrop-blur-md flex items-center justify-between px-6 z-20">
+    <div class="flex items-center gap-4">
+      <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-brand-600 to-brand-900 flex items-center justify-center shadow-lg shadow-brand-500/30">
+        <i data-lucide="activity" class="w-6 h-6 text-white"></i>
+      </div>
+      <div>
+        <h1 class="text-lg font-bold text-white">Clinical Dashboard</h1>
+        <p class="text-xs text-slate-400">Your AI-powered clinical workspace</p>
+      </div>
+    </div>
+    <div class="flex items-center justify-end pt-4">
+      <button class="w-10 h-10 rounded-lg bg-brand-500/20 flex items-center justify-center text-white hover:bg-brand-600 transition-colors" onclick="logout()">
+        <i data-lucide="logout" class="w-4 h-4"></i>
+      </button>
+    </div>
+  </header>
+
+  <div class="flex-1 flex flex-col overflow-auto min-h-0">
+    <aside class="w-64 bg-slate-900 text-slate-300 p-4 shrink-0">
+      <div class="flex items-center gap-2 mb-4">
+        <div class="w-8 h-10 rounded-lg bg-brand-500/20 flex items-center justify-center text-white">
+          <i data-lucide="user-md" class="w-5 h-5"></i>
+        </div>
+        <h2 class="text-sm font-semibold text-slate-300">My Patients</h2>
+      </div>
+      <div class="space-y-3">
+        <div class="p-4 glass-panel rounded-lg">
+          <h3 class="text-lg font-semibold text-slate-300">My Patients</h3>
+          <div class="overflow-y-auto h-64">
+            <div class="patient-row">
+              <div class="avatar">JW</div>
+              <div class="flex-1">
+                <p class="text-sm font-medium text-white">Mr. James Walsh</p>
+                <p class="text-xs text-slate-400">Cardiology • Room 304</p>
+              </div>
+              <span class="status-chip status-warning">Pending</span>
+            </div>
+            <div class="patient-row">
+              <div class="avatar">ER</div>
+              <div class="flex-1">
+                <p class="text-sm font-medium text-white">Mrs. Elena Rodriguez</p>
+                <p class="text-xs text-slate-400">Cardiology • Room 302</p>
+              </div>
+              <span class="status-chip status-normal">Stable</span>
+            </div>
+            <div class="patient-row">
+              <div class="avatar">JC</div>
+              <div class="flex-1">
+                <p class="text-sm font-medium text-white">Mr. John Carter</p>
+                <p class="text-xs text-slate-400">Surgery • Pre-op</p>
+              </div>
+              <span class="status-chip status-pending">Pre-op</span>
+            </div>
+          </div>
+        </div>
+        <div class="p-4 glass-panel rounded-lg">
+          <h3 class="text-lg font-semibold text-slate-300">Today's Schedule</h3>
+          <div class="glass-panel p-4">
+            <div class="flex items-center gap-3 mb-2">
+              <i data-lucide="clock" class="w-4 h-4 text-emerald-400"></i>
+              <p class="text-sm text-slate-300">Today: 3 appointments</p>
+            </div>
+            <ul class="space-y-2">
+              <li class="flex items-center gap-3 text-sm text-slate-300">
+                <span class="w-6 h-6 rounded-full bg-emerald-500/20 text-emerald-400 flex items-center justify-center"><i data-lucide="user-check" class="w-3 h-3"></i></span>
+                <span>09:00 AM — Mr. Robert Walsh (Consultation)</span>
+              </li>
+              <li class="flex items-center gap-3 text-sm text-slate-300">
+                <span class="w-6 h-6 rounded-full bg-brand-500/20 text-brand-400 flex items-center justify-center"><i data-lucide="stethoscope" class="w-3 h-3"></i></span>
+                <span>11:30 AM — Mrs. Elena Rodriguez (Follow-up)</span>
+              </li>
+              <li class="flex items-center gap-3 text-sm text-slate-300">
+                <span class="w-6 h-6 rounded-full bg-amber-500/20 text-amber-400 flex items-center justify-center"><i data-lucide="scalpel" class="w-3 h-3"></i></span>
+                <span>02:00 PM — Mr. James Carter (Pre-op)</span>
+              </li>
+            </ul>
+          </div>
+        </div>
+        <div class="p-4 glass-panel rounded-lg">
+          <h3 class="text-lg font-semibold text-slate-300">Upcoming Surgeries</h3>
+          <div class="glass-panel p-4">
+            <div class="flex items-center gap-3 mb-2">
+              <i data-lucide="calendar" class="w-4 h-4 text-brand-400"></i>
+              <p class="text-sm text-slate-300">Scheduled this week</p>
+            </div>
+            <div class="space-y-3">
+              <div class="flex items-center justify-between p-3 glass-panel rounded">
+                <div>
+                  <p class="text-sm font-medium text-white">Mr. James Carter</p>
+                  <p class="text-xs text-slate-400">Cardiac Bypass • Room OR-2</p>
+                </div>
+                <span class="text-xs text-emerald-400 font-medium">Thu 08:00 AM</span>
+              </div>
+              <div onclick="openModal('schedule-surgery-modal')" class="flex items-center justify-between p-3 glass-panel rounded cursor-pointer hover:bg-white/5 transition-colors">
+                <div>
+                  <p class="text-sm font-medium text-white">Schedule New Surgery</p>
+                  <p class="text-xs text-slate-400">Add surgical procedure</p>
+                </div>
+                <i data-lucide="plus" class="w-4 h-4 text-slate-400"></i>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="p-4 glass-panel rounded-lg ai-agent-card">
+          <div class="ai-agent-header">
+            <div class="ai-agent-icon"><i data-lucide="robot" class="w-5 h-5"></i></div>
+            <div>
+              <h4 class="text-sm font-bold text-brand-400">AI Clinical Assistant</h4>
+              <p class="text-xs text-slate-400">Active • Analyzing 12 patients</p>
+            </div>
+          </div>
+          <div class="space-y-2">
+            <div class="glass-panel p-3 rounded">
+              <p class="text-xs text-brand-400 font-medium mb-1">🚨 Alert</p>
+              <p class="text-xs text-slate-300">Mr. James Walsh — Blood pressure trending high. Recommend immediate review.</p>
+            </div>
+            <div class="glass-panel p-3 rounded">
+              <p class="text-xs text-brand-400 font-medium mb-1">💡 Recommendation</p>
+              <p class="text-xs text-slate-300">Consider follow-up call for Mr. Johnson regarding medication adherence.</p>
+            </div>
+            <div class="glass-panel p-3 rounded">
+              <p class="text-xs text-brand-400 font-medium mb-1">📋 Care Plan</p>
+              <p class="text-xs text-slate-300">Mrs. Elena Rodriguez — Care plan due for update in 3 days.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <main class="flex-1 p-6 overflow-y-auto min-h-0">
+      <div class="grid grid-cols-1 md:grid-cols-4 gap-6 mb-6">
+        <div class="glass-panel rounded-xl p-6">
+          <div class="flex items-center justify-between">
+            <div>
+              <p class="text-xs text-slate-400 uppercase tracking-tighter">Total Patients</p>
+              <p class="text-3xl font-bold text-white">12</p>
+            </div>
+            <div class="w-12 h-12 rounded-xl bg-emerald-500/20 flex items-center justify-center text-emerald-400">
+              <i data-lucide="users" class="w-6 h-6"></i>
+            </div>
+          </div>
+          <div class="mt-2 flex items-center gap-1">
+            <span class="text-xs text-emerald-400 font-medium"><i data-lucide="trending-up" class="w-3 h-3"></i> +2 from yesterday</span>
+          </div>
+        </div>
+        <div class="glass-panel rounded-xl p-6">
+          <div class="flex items-center justify-between">
+            <div>
+              <p class="text-xs text-slate-400 uppercase tracking-tighter">Appointments Today</p>
+              <p class="text-3xl font-bold text-white">3</p>
+            </div>
+            <div class="w-12 h-12 rounded-xl bg-brand-500/20 flex items-center justify-center text-brand-400">
+              <i data-lucide="calendar" class="w-6 h-6"></i>
+            </div>
+          </div>
+          <div class="mt-2 flex items-center gap-1">
+            <span class="text-xs text-emerald-400 font-medium"><i data-lucide="clock" class="w-3 h-3"></i> Next in 2 hours</span>
+          </div>
+        </div>
+        <div class="glass-panel rounded-xl p-6">
+          <div class="flex items-center justify-between">
+            <div>
+              <p class="text-xs text-slate-400 uppercase tracking-tighter">Surgeries This Week</p>
+              <p class="text-3xl font-bold text-white">1</p>
+            </div>
+            <div class="w-12 h-12 rounded-xl bg-amber-500/20 flex items-center justify-center text-amber-400">
+              <i data-lucide="scalpel" class="w-6 h-6"></i>
+            </div>
+          </div>
+          <div class="mt-2 flex items-center gap-1">
+            <span class="text-xs text-slate-400 font-medium"><i data-lucide="calendar" class="w-3 h-3"></i> Thursday 08:00 AM</span>
+          </div>
+        </div>
+        <div class="glass-panel rounded-xl p-6">
+          <div class="flex items-center justify-between">
+            <div>
+              <p class="text-xs text-slate-400 uppercase tracking-tighter">Active Alerts</p>
+              <p class="text-3xl font-bold text-white">1</p>
+            </div>
+            <div class="w-12 h-12 rounded-xl bg-rose-500/20 flex items-center justify-center text-rose-400">
+              <i data-lucide="alert-triangle" class="w-6 h-6"></i>
+            </div>
+          </div>
+          <div class="mt-2 flex items-center gap-1">
+            <span class="text-xs text-rose-400 font-medium"><i data-lucide="alert-circle" class="w-3 h-3"></i> Requires attention</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <div class="lg:col-span-2">
+          <div class="glass-panel rounded-xl overflow-hidden flex flex-col h-full">
+            <div class="p-6 border-b border-slate-800 flex items-center justify-between">
+              <h2 class="text-lg font-bold text-white">Patient List</h2>
+              <button class="w-9 h-9 rounded-lg glass-panel flex items-center justify-center text-slate-400 hover:text-white transition-colors">
+                <i data-lucide="filter" class="w-4 h-4"></i>
+              </button>
+            </div>
+            <div class="p-6 overflow-y-auto flex-1">
+              <div class="space-y-3">
+                <div class="patient-row">
+                  <div class="avatar">JW</div>
+                  <div class="flex-1">
+                    <div class="flex items-center justify-between mb-1">
+                      <p class="text-sm font-medium text-white">Mr. James Walsh</p>
+                      <span class="status-chip status-warning">Pending Review</span>
+                    </div>
+                    <p class="text-xs text-slate-400">Cardiology • Room 304 • MRN: HC-12345</p>
+                    <div class="mt-2 flex gap-2">
+                      <button class="text-xs text-brand-400 hover:text-brand-500">View Chart</button>
+                      <button class="text-xs text-slate-400 hover:text-white">Order Tests</button>
+                    </div>
+                  </div>
+                </div>
+                <div class="patient-row">
+                  <div class="avatar">ER</div>
+                  <div class="flex-1">
+                    <div class="flex items-center justify-between mb-1">
+                      <p class="text-sm font-medium text-white">Mrs. Elena Rodriguez</p>
+                      <span class="status-chip status-normal">Stable</span>
+                    </div>
+                    <p class="text-xs text-slate-400">Cardiology • Room 302 • MRN: HC-12346</p>
+                    <div class="mt-2 flex gap-2">
+                      <button class="text-xs text-brand-400 hover:text-brand-500">View Chart</button>
+                      <button class="text-xs text-slate-400 hover:text-white">Order Tests</button>
+                    </div>
+                  </div>
+                </div>
+                <div class="patient-row">
+                  <div class="avatar">JC</div>
+                  <div class="flex-1">
+                    <div class="flex items-center justify-between mb-1">
+                      <p class="text-sm font-medium text-white">Mr. John Carter</p>
+                      <span class="status-chip status-pending">Pre-op</span>
+                    </div>
+                    <p class="text-xs text-slate-400">Surgery • Pre-op • MRN: HC-12347</p>
+                    <div class="mt-2 flex gap-2">
+                      <button class="text-xs text-brand-400 hover:text-brand-500">View Chart</button>
+                      <button class="text-xs text-slate-400 hover:text-white">Schedule Surgery</button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="lg:col-span-1">
+          <div class="space-y-6">
+            <div class="glass-panel rounded-xl p-6">
+              <h2 class="text-lg font-bold text-white mb-4">Care Plans</h2>
+              <div class="space-y-4">
+                <div class="glass-panel p-4 rounded-lg">
+                  <div class="flex items-center justify-between mb-2">
+                    <p class="text-sm font-medium text-white">Mr. James Walsh</p>
+                    <span class="status-chip status-pending">Active</span>
+                  </div>
+                  <p class="text-xs text-slate-400 mb-2">Cardiac rehabilitation plan — 6 weeks</p>
+                  <div class="flex gap-2">
+                    <button class="text-xs text-brand-400 hover:text-brand-500 px-3 py-1 rounded bg-brand-500/10 border border-brand-500/20">Update</button>
+                    <button class="text-xs text-slate-400 hover:text-white px-3 py-1 rounded bg-white/5 border border-white/10">Review</button>
+                  </div>
+                </div>
+                <div class="glass-panel p-4 rounded-lg">
+                  <div class="flex items-center justify-between mb-2">
+                    <p class="text-sm font-medium text-white">Mrs. Elena Rodriguez</p>
+                    <span class="status-chip status-normal">Completed</span>
+                  </div>
+                  <p class="text-xs text-slate-400 mb-2">Post-discharge follow-up — Completed</p>
+                  <div class="flex gap-2">
+                    <button class="text-xs text-emerald-400 hover:text-emerald-500 px-3 py-1 rounded bg-emerald-500/10 border border-emerald-500/20">Archive</button>
+                    <button class="text-xs text-slate-400 hover:text-white px-3 py-1 rounded bg-white/5 border border-white/10">Details</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="glass-panel rounded-xl p-6 ai-agent-card">
+              <h2 class="text-lg font-bold text-white mb-4">AI Assistant Insights</h2>
+              <div class="space-y-4">
+                <div class="glass-panel p-4 rounded-lg border-l-4 border-brand-500">
+                  <p class="text-xs text-brand-400 font-bold uppercase mb-2">Priority Alert</p>
+                  <p class="text-sm text-white mb-2">Mr. James Walsh's blood pressure readings show an upward trend over the past 48 hours.</p>
+                  <div class="flex gap-2">
+                    <button class="text-xs text-white bg-brand-600 px-3 py-1.5 rounded hover:bg-brand-700">Create Order</button>
+                    <button class="text-xs text-brand-400 hover:text-brand-500 px-3 py-1 rounded bg-brand-500/10 border border-brand-500/20">Dismiss</button>
+                  </div>
+                </div>
+                <div class="glass-panel p-4 rounded-lg border-l-4 border-emerald-500">
+                  <p class="text-xs text-emerald-400 font-bold uppercase mb-2">Care Recommendation</p>
+                  <p class="text-sm text-white mb-2">Consider scheduling a telehealth follow-up for Mrs. Elena Rodriguez in 2 weeks.</p>
+                  <div class="flex gap-2">
+                    <button class="text-xs text-white bg-emerald-600 px-3 py-1.5 rounded hover:bg-emerald-700">Schedule</button>
+                    <button class="text-xs text-emerald-400 hover:text-emerald-500 px-3 py-1 rounded bg-emerald-500/10 border border-emerald-500/20">Dismiss</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="glass-panel rounded-xl p-6">
+              <h2 class="text-lg font-bold text-white mb-4">Medication Refill Requests</h2>
+              <div class="space-y-4">
+                <div class="glass-panel p-4 rounded-lg border-l-4 border-amber-500">
+                  <div class="flex items-center justify-between mb-2">
+                    <div>
+                      <p class="text-sm font-medium text-white">Mr. James Walsh</p>
+                      <p class="text-xs text-slate-400">Metformin 500mg • Requested 2 days ago</p>
+                    </div>
+                    <span class="status-chip status-pending">Pending Approval</span>
+                  </div>
+                  <div class="flex gap-2">
+                    <button onclick="approveRefill('Mr. James Walsh', 'Metformin 500mg')" class="btn-emerald px-3 py-2 rounded-lg text-xs font-medium">Approve</button>
+                    <button class="text-xs text-slate-400 hover:text-white px-3 py-2 rounded bg-white/5 border border-white/10">Deny</button>
+                  </div>
+                </div>
+                <div class="glass-panel p-4 rounded-lg border-l-4 border-brand-500">
+                  <div class="flex items-center justify-between mb-2">
+                    <div>
+                      <p class="text-sm font-medium text-white">Mrs. Elena Rodriguez</p>
+                      <p class="text-xs text-slate-400">Lisinopril 10mg • Requested 1 day ago</p>
+                    </div>
+                    <span class="status-chip status-pending">Pending Approval</span>
+                  </div>
+                  <div class="flex gap-2">
+                    <button onclick="approveRefill('Mrs. Elena Rodriguez', 'Lisinopril 10mg')" class="btn-emerald px-3 py-2 rounded-lg text-xs font-medium">Approve</button>
+                    <button class="text-xs text-slate-400 hover:text-white px-3 py-2 rounded bg-white/5 border border-white/10">Deny</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <div id="schedule-surgery-modal" class="modal">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h3 class="text-lg font-bold text-white">Schedule New Surgery</h3>
+        <button class="close-btn" onclick="closeModal('schedule-surgery-modal')"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+      <div class="space-y-4">
+        <div class="p-4 glass-panel rounded-lg">
+          <div class="space-y-3">
+            <div>
+              <label class="block text-xs text-slate-400 uppercase tracking-tighter mb-1">Patient Name</label>
+              <input type="text" class="w-full glass-input rounded-lg px-3 py-2 text-sm focus:border-brand-500" placeholder="Select patient...">
+            </div>
+            <div>
+              <label class="block text-xs text-slate-400 uppercase tracking-tighter mb-1">Procedure Type</label>
+              <select class="w-full glass-input rounded-lg px-3 py-2 text-sm focus:border-brand-500">
+                <option>Cardiac Bypass</option>
+                <option>Knee Arthroscopy</option>
+                <option>Appendectomy</option>
+                <option>Hip Replacement</option>
+                <option>Other</option>
+              </select>
+            </div>
+            <div class="grid grid-cols-2 gap-3">
+              <div>
+                <label class="block text-xs text-slate-400 uppercase tracking-tighter mb-1">Date</label>
+                <input type="date" class="w-full glass-input rounded-lg px-3 py-2 text-sm focus:border-brand-500">
+              </div>
+              <div>
+                <label class="block text-xs text-slate-400 uppercase tracking-tighter mb-1">Time</label>
+                <input type="time" class="w-full glass-input rounded-lg px-3 py-2 text-sm focus:border-brand-500">
+              </div>
+            </div>
+            <div>
+              <label class="block text-xs text-slate-400 uppercase tracking-tighter mb-1">Operating Room</label>
+              <select class="w-full glass-input rounded-lg px-3 py-2 text-sm focus:border-brand-500">
+                <option>OR-1</option>
+                <option>OR-2</option>
+                <option>OR-3</option>
+                <option>OR-4</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-xs text-slate-400 uppercase tracking-tighter mb-1">Anesthesiologist</label>
+              <select class="w-full glass-input rounded-lg px-3 py-2 text-sm focus:border-brand-500">
+                <option>Dr. Michael Roberts</option>
+                <option>Dr. Emily Parker</option>
+                <option>Dr. Lisa Thompson</option>
+              </select>
+            </div>
+          </div>
+        </div>
+        <div class="flex justify-end gap-2 pt-4 border-t border-slate-800">
+          <button type="button" class="px-4 py-2 rounded-lg text-slate-400 hover:text-white" onclick="closeModal('schedule-surgery-modal')">Cancel</button>
+          <button type="button" class="btn-brand px-4 py-2 rounded-lg" onclick="scheduleSurgery()">Schedule Surgery</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    function logout() { localStorage.removeItem('hcai_role'); window.location.href = 'login.html'; }
+    function openModal(id) { document.getElementById(id).classList.add('open'); }
+    function closeModal(id) { document.getElementById(id).classList.remove('open'); }
+    function approveRefill(patientName, medication) { alert(`Medication refill approved for ${patientName} — ${medication}`); }
+    function scheduleSurgery() { alert('Surgery scheduled successfully!'); closeModal('schedule-surgery-modal'); }
+    document.addEventListener('DOMContentLoaded', () => { lucide.createIcons(); });
+  </script>
+</body>
+</html>
