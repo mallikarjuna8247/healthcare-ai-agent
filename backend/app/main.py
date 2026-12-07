@@ -1,13 +1,17 @@
+"""Main FastAPI application."""
+
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.api.v1 import api_router
 from app.core.config import settings
 from app.db.session import (
     check_database_connection,
     close_database_connection,
 )
+
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -19,6 +23,7 @@ async def lifespan(app: FastAPI):
     print("Shutting down Healthcare AI Agent API...")
 
     await close_database_connection()
+
 
 app = FastAPI(
     title=settings.APP_NAME,
@@ -39,6 +44,10 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+# Include API router
+app.include_router(api_router, prefix=settings.API_V1_PREFIX)
+
+
 @app.get("/")
 async def root():
 
@@ -49,6 +58,7 @@ async def root():
         "version": "0.1.0",
     }
 
+
 @app.get("/health")
 async def health_check():
 
@@ -56,6 +66,7 @@ async def health_check():
         "status": "ok",
         "service": "Healthcare AI Agent API",
     }
+
 
 @app.get("/health/ready")
 async def readiness_check():
@@ -81,15 +92,3 @@ async def readiness_check():
                 "database": "unavailable",
             },
         )
-
-@app.get("/api/v1/system/info")
-async def system_info():
-
-    return {
-        "application": settings.APP_NAME,
-        "environment": settings.APP_ENV,
-        "agent_framework": settings.AGENT_FRAMEWORK,
-        "llm_provider": settings.LLM_PROVIDER,
-        "embedding_model": settings.EMBEDDING_MODEL_ID,
-        "embedding_dimensions": settings.EMBEDDING_DIMENSIONS,
-    }

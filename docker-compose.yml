@@ -44,6 +44,10 @@ services:
 
     volumes:
       - ./backend/app:/app/app
+      - type: bind
+        source: ${USERPROFILE}/.aws
+        target: /root/.aws
+        read_only: true
 
     depends_on:
       db:

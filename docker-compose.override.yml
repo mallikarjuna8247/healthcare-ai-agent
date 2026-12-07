@@ -1,0 +1,198 @@
+# docker-compose.override.yml - Local development overrides
+# This file is automatically loaded by docker-compose
+# Copy to docker-compose.override.yml.local for machine-specific settings
+
+services:
+  db:
+    # Expose pgvector port for direct access
+    ports:
+      - "5433:5432"
+    # Add pgAdmin for database management
+    # Uncomment below to enable pgAdmin
+    # pgadmin:
+    #   image: dpage/pgadmin4:latest
+    #   container_name: healthcare-ai-pgadmin
+    #   restart: unless-stopped
+    #   environment:
+    #     PGADMIN_DEFAULT_EMAIL: admin@healthcare-ai.local
+    #     PGADMIN_DEFAULT_PASSWORD: admin
+    #     PGADMIN_CONFIG_SERVER_MODE: "False"
+    #   ports:
+    #     - "5050:80"
+    #   volumes:
+    #     - pgadmin_data:/var/lib/pgadmin
+    #   depends_on:
+    #     - db
+
+  backend:
+    # Development overrides
+    environment:
+      # Override settings for local development
+      - DEBUG=true
+      - APP_ENV=development
+      # AWS LocalStack for local AWS services
+      - AWS_ENDPOINT_URL=http://localstack:4566
+      - AWS_ACCESS_KEY_ID=test
+      - AWS_SECRET_ACCESS_KEY=test
+      - AWS_REGION=us-east-1
+    volumes:
+      # Mount source for hot reload
+      - ./backend/app:/app/app
+      # Mount AWS credentials for Bedrock access (if using real AWS)
+      - type: bind
+        source: ${USERPROFILE}/.aws
+        target: /root/.aws
+        read_only: true
+    # Override command to use debugpy for debugging
+    # command:
+    #   - python
+    #   - -m
+    #   - debugpy
+    #   - --listen
+    #   - 0.0.0.0:5678
+    #   - --wait-for-client
+    #   - -m
+    #   - uvicorn
+    #   - app.main:app
+    #   - --host
+    #   - 0.0.0.0
+    #   - --port
+    #   - "8000"
+    #   - --reload
+
+  # LocalStack for local AWS services (S3, Bedrock mock, etc.)
+  localstack:
+    image: localstack/localstack:latest
+    container_name: healthcare-ai-localstack
+    restart: unless-stopped
+    ports:
+      - "4566:4566"            # LocalStack gateway
+      - "4510-4559:4510-4559"  # External services port range
+    environment:
+      - SERVICES=s3,bedrock,secretsmanager,ssm
+      - DEBUG=1
+      - DATA_DIR=/var/lib/localstack/data
+      - AWS_ACCESS_KEY_ID=test
+      - AWS_SECRET_ACCESS_KEY=test
+      - AWS_DEFAULT_REGION=us-east-1
+    volumes:
+      - localstack_data:/var/lib/localstack
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ./localstack/init-aws.sh:/etc/localstack/init/ready.d/init-aws.sh:ro
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:4566/_localstack/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Mailhog for email testing
+  mailhog:
+    image: mailhog/mailhog:latest
+    container_name: healthcare-ai-mailhog
+    restart: unless-stopped
+    ports:
+      - "1025:1025"  # SMTP
+      - "8025:8025"  # Web UI
+    environment:
+      - MH_STORAGE=maildir
+      - MH_MAILDIR_PATH=/maildir
+    volumes:
+      - mailhog_data:/maildir
+
+  # Redis for caching, sessions, Celery broker
+  redis:
+    image: redis:7-alpine
+    container_name: healthcare-ai-redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    command: redis-server --appendonly yes
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  # Celery worker for background tasks (document processing, etc.)
+  celery-worker:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: healthcare-ai-celery-worker
+    restart: unless-stopped
+    command:
+      - celery
+      - -A
+      - app.tasks.celery_app
+      - worker
+      - --loglevel=info
+      - --concurrency=4
+    environment:
+      - DATABASE_URL=postgresql+asyncpg://healthcare_user:healthcare_dev_password@db:5432/healthcare_db
+      - CELERY_BROKER_URL=redis://redis:6379/0
+      - CELERY_RESULT_BACKEND=redis://redis:6379/0
+      - AWS_ENDPOINT_URL=http://localstack:4566
+      - AWS_ACCESS_KEY_ID=test
+      - AWS_SECRET_ACCESS_KEY=test
+      - AWS_REGION=us-east-1
+    volumes:
+      - ./backend/app:/app/app
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      localstack:
+        condition: service_healthy
+
+  # Celery beat for scheduled tasks
+  celery-beat:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: healthcare-ai-celery-beat
+    restart: unless-stopped
+    command:
+      - celery
+      - -A
+      - app.tasks.celery_app
+      - beat
+      - --loglevel=info
+      - --scheduler=celery.beat.PersistentScheduler
+    environment:
+      - DATABASE_URL=postgresql+asyncpg://healthcare_user:healthcare_dev_password@db:5432/healthcare_db
+      - CELERY_BROKER_URL=redis://redis:6379/0
+      - CELERY_RESULT_BACKEND=redis://redis:6379/0
+    volumes:
+      - ./backend/app:/app/app
+      - celery_beat_data:/app/celerybeat-schedule
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  # Flower for Celery monitoring
+  flower:
+    image: mher/flower:latest
+    container_name: healthcare-ai-flower
+    restart: unless-stopped
+    ports:
+      - "5555:5555"
+    environment:
+      - CELERY_BROKER_URL=redis://redis:6379/0
+      - FLOWER_PORT=5555
+      - FLOWER_BASIC_AUTH=admin:admin
+    depends_on:
+      - redis
+      - celery-worker
+
+volumes:
+  healthcare_postgres_data:
+  localstack_data:
+  mailhog_data:
+  redis_data:
+  celery_beat_data:
+  # pgadmin_data:

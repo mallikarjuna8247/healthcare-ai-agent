@@ -1,3 +1,5 @@
+"""Database session management."""
+
 from sqlalchemy.ext.asyncio import (
     AsyncSession,
     async_sessionmaker,
@@ -7,6 +9,10 @@ from sqlalchemy.ext.asyncio import (
 from sqlalchemy import text
 
 from app.core.config import settings
+from app.db.base import Base
+
+# Import models to register them with Base.metadata
+from app.models import User, Organization, Conversation, Message, Document, DocumentChunk, AuditLog  # noqa: F401
 
 engine = create_async_engine(
     settings.DATABASE_URL,
@@ -20,9 +26,11 @@ AsyncSessionLocal = async_sessionmaker(
     expire_on_commit=False,
 )
 
+
 async def get_db():
     async with AsyncSessionLocal() as session:
         yield session
+
 
 async def check_database_connection() -> bool:
 
@@ -34,7 +42,7 @@ async def check_database_connection() -> bool:
 
     return True
 
+
 async def close_database_connection():
 
     await engine.dispose()
-    
