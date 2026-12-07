@@ -18,20 +18,15 @@ router = APIRouter()
 
 @router.post("/upload-url", response_model=DocumentUpload)
 async def get_upload_url(
+    current_user: Annotated[User, Depends(get_current_active_user)],
+    db: AsyncSession = Depends(get_db),
     filename: str = Query(..., max_length=255),
     content_type: str = Query(..., max_length=100),
-    file_size: int = Query(..., gt=0, le=50 * 1024 * 1024),  # 50MB max
-    db: AsyncSession = Depends(get_db),
-    current_user: Annotated[User, Depends(get_current_active_user)],
+    file_size: int = Query(..., gt=0, le=50 * 1024 * 1024),
 ):
     """Get a pre-signed URL for document upload."""
-    # In production, this would generate an S3 pre-signed URL
-    # For now, return a placeholder
-
     import uuid
     document_id = uuid.uuid4()
-
-    # Create document record with uploaded status
     document = Document(
         id=document_id,
         uploaded_by_user_id=current_user.id,
@@ -43,15 +38,10 @@ async def get_upload_url(
         storage_path=f"uploads/{current_user.id}/{document_id}_{filename}",
         status=DocumentStatus.UPLOADED,
     )
-
     db.add(document)
     await db.commit()
-
-    # In production: return S3 pre-signed URL
-    # upload_url = generate_presigned_url(document.storage_path)
-
     return DocumentUpload(
-        upload_url=f"/api/v1/documents/{document_id}/upload",  # Placeholder
+        upload_url=f"/api/v1/documents/{document_id}/upload",
         document_id=document_id,
         expires_in=3600,
     )
@@ -60,106 +50,73 @@ async def get_upload_url(
 @router.post("/{document_id}/upload", response_model=DocumentResponse, status_code=status.HTTP_201_CREATED)
 async def confirm_upload(
     document_id: UUID,
-    db: AsyncSession = Depends(get_db),
     current_user: Annotated[User, Depends(get_current_active_user)],
+    db: AsyncSession = Depends(get_db),
 ):
-    """Confirm document upload and trigger processing."""
     result = await db.execute(
         select(Document)
         .where(Document.id == document_id)
         .where(Document.uploaded_by_user_id == current_user.id)
     )
     document = result.scalar_one_or_none()
-
     if not document:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Document not found",
-        )
-
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Document not found")
     if document.status != DocumentStatus.UPLOADED:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Document already in status: {document.status}",
-        )
-
-    # Update status to processing
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=f"Document already in status: {document.status}")
     document.status = DocumentStatus.PROCESSING
     await db.commit()
     await db.refresh(document)
-
-    # In production: trigger async processing task (Celery, background task, etc.)
-    # process_document.delay(document_id)
-
     return DocumentResponse.model_validate(document)
 
 
 @router.get("", response_model=list[DocumentResponse])
 async def list_documents(
-    db: AsyncSession = Depends(get_db),
     current_user: Annotated[User, Depends(get_current_active_user)],
+    db: AsyncSession = Depends(get_db),
     skip: int = Query(0, ge=0),
     limit: int = Query(20, ge=1, le=100),
     status_filter: DocumentStatus | None = Query(None, alias="status"),
 ):
-    """List user's documents."""
     query = select(Document).where(Document.uploaded_by_user_id == current_user.id)
-
     if status_filter:
         query = query.where(Document.status == status_filter)
-
     query = query.order_by(Document.created_at.desc()).offset(skip).limit(limit)
-
     result = await db.execute(query)
     documents = result.scalars().all()
-
     return [DocumentResponse.model_validate(d) for d in documents]
 
 
 @router.get("/{document_id}", response_model=DocumentResponse)
 async def get_document(
     document_id: UUID,
-    db: AsyncSession = Depends(get_db),
     current_user: Annotated[User, Depends(get_current_active_user)],
+    db: AsyncSession = Depends(get_db),
 ):
-    """Get document by ID."""
     result = await db.execute(
         select(Document)
         .where(Document.id == document_id)
         .where(Document.uploaded_by_user_id == current_user.id)
     )
     document = result.scalar_one_or_none()
-
     if not document:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Document not found",
-        )
-
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Document not found")
     return DocumentResponse.model_validate(document)
 
 
 @router.get("/{document_id}/status", response_model=DocumentStatusResponse)
 async def get_document_status(
     document_id: UUID,
-    db: AsyncSession = Depends(get_db),
     current_user: Annotated[User, Depends(get_current_active_user)],
+    db: AsyncSession = Depends(get_db),
 ):
-    """Get document processing status."""
     result = await db.execute(
         select(Document)
         .where(Document.id == document_id)
         .where(Document.uploaded_by_user_id == current_user.id)
     )
     document = result.scalar_one_or_none()
-
     if not document:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Document not found",
-        )
-
-    # Calculate progress
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Document not found")
     progress_map = {
         DocumentStatus.UPLOADED: 0.1,
         DocumentStatus.PROCESSING: 0.3,
@@ -168,7 +125,6 @@ async def get_document_status(
         DocumentStatus.COMPLETED: 1.0,
         DocumentStatus.FAILED: 0.0,
     }
-
     return DocumentStatusResponse(
         id=document.id,
         status=document.status.value,
@@ -182,24 +138,16 @@ async def get_document_status(
 @router.delete("/{document_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_document(
     document_id: UUID,
-    db: AsyncSession = Depends(get_db),
     current_user: Annotated[User, Depends(get_current_active_user)],
+    db: AsyncSession = Depends(get_db),
 ):
-    """Delete a document."""
     result = await db.execute(
         select(Document)
         .where(Document.id == document_id)
         .where(Document.uploaded_by_user_id == current_user.id)
     )
     document = result.scalar_one_or_none()
-
     if not document:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Document not found",
-        )
-
-    # In production: also delete from S3 and vector store
-
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Document not found")
     await db.delete(document)
     await db.commit()

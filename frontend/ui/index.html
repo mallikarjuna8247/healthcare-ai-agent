@@ -1,0 +1,872 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge">
+  <title>Healthcare AI Agent — Clinical API Portal</title>
+  <link rel="shortcut icon" href="assets/favicon.svg" type="image/svg+xml">
+
+  <!-- Tailwind CSS via CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <!-- Google Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            brand: {
+              50: '#eff6ff',
+              100: '#dbeafe',
+              500: '#0ea5e9',
+              600: '#0284c7',
+              700: '#0369a1',
+              900: '#0c4a6e',
+            },
+            slate: {
+              900: '#0f172a',
+              950: '#020617',
+              800: '#1e293b',
+              700: '#334155',
+            },
+            clinical: {
+              normal: '#10b981',
+              warning: '#f59e0b',
+              critical: '#ef4444',
+              pending: '#6366f1',
+            }
+          },
+          borderRadius: {
+            lg: '0.75rem',
+            xl: '1rem',
+            '2xl': '1.5rem',
+          },
+          boxShadow: {
+            soft: '0 4px 20px -4px rgba(2, 132, 199, 0.15)',
+            'soft-dark': '0 4px 20px -4px rgba(0, 0, 0, 0.4)',
+          },
+          spacing: {
+            '18': '4.5rem',
+            '22': '5.5rem',
+          },
+          animation: {
+            'fade-in': 'fadeIn 0.3s ease-out',
+            'slide-up': 'slideUp 0.3s ease-out',
+            'pulse-soft': 'pulseSoft 2s infinite',
+          },
+          keyframes: {
+            fadeIn: {
+              '0%': { opacity: '0' },
+              '100%': { opacity: '1' },
+            },
+            slideUp: {
+              '0%': { opacity: '0', transform: 'translateY(10px)' },
+              '100%': { opacity: '1', transform: 'translateY(0)' },
+            },
+            pulseSoft: {
+              '0%, 100%': { opacity: '1' },
+              '50%': { opacity: '0.5' },
+            },
+          },
+        },
+      },
+    }
+  </script>
+
+  <style>
+    :root {
+      --brand-500: #0ea5e9;
+      --brand-600: #0284c7;
+      --slate-950: #020617;
+      --slate-900: #0f172a;
+      --slate-800: #1e293b;
+    }
+
+    body {
+      background-color: var(--slate-950);
+      color: #f8fafc;
+    }
+
+    .glass-panel {
+      background: rgba(30, 41, 59, 0.6);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      box-shadow: var(--soft-dark);
+    }
+
+    .glass-input {
+      background: rgba(15, 23, 42, 0.4);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      color: #f8fafc;
+    }
+
+    .glass-input:focus {
+      border-color: var(--brand-500);
+      outline: none;
+      box-shadow: 0 0 0 2px rgba(14, 165, 233, 0.2);
+    }
+
+    .btn-brand {
+      background: linear-gradient(135deg, var(--brand-500) 0%, var(--brand-700) 100%);
+      color: white;
+      box-shadow: var(--soft);
+    }
+
+    .btn-brand:hover {
+      filter: brightness(1.05);
+    }
+
+    .btn-brand:active {
+      transform: scale(0.98);
+    }
+
+    .role-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.5rem;
+      padding: 0.25rem 0.75rem;
+      border-radius: 9999px;
+      font-size: 0.75rem;
+      font-weight: 600;
+      border: 1px solid;
+    }
+
+    .status-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.5rem;
+      padding: 0.125rem 0.5rem;
+      border-radius: 0.375rem;
+      font-size: 0.6875rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+
+    .status-normal {
+      background: rgba(16, 185, 129, 0.15);
+      color: var(--clinical-normal);
+      border: 1px solid rgba(16, 185, 129, 0.3);
+    }
+
+    .status-warning {
+      background: rgba(245, 158, 11, 0.15);
+      color: var(--clinical-warning);
+      border: 1px solid rgba(245, 158, 11, 0.3);
+    }
+
+    .status-critical {
+      background: rgba(239, 68, 68, 0.15);
+      color: var(--clinical-critical);
+      border: 1px solid rgba(239, 68, 68, 0.3);
+    }
+
+    .status-pending {
+      background: rgba(99, 102, 241, 0.15);
+      color: var(--clinical-pending);
+      border: 1px solid rgba(99, 102, 241, 0.3);
+    }
+
+    .code-token-key { color: #c792ea; }
+    .code-token-string { color: #a6e3a1; }
+    .code-token-number { color: #fab387; }
+    .code-token-boolean { color: #f38ba8; }
+    .code-token-null { color: #74c7ec; }
+
+    .scrollbar-thin::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    .scrollbar-thin::-webkit-scrollbar-track {
+      background: rgba(255, 255, 255, 0.05);
+    }
+    .scrollbar-thin::-webkit-scrollbar-thumb {
+      background: rgba(255, 255, 255, 0.2);
+      border-radius: 3px;
+    }
+    .scrollbar-thin::-webkit-scrollbar-thumb:hover {
+      background: rgba(255, 255, 255, 0.3);
+    }
+
+    .skeleton {
+      background: linear-gradient(90deg, rgba(255,255,255,0.05) 25%, rgba(255,255,255,0.15) 50%, rgba(255,255,255,0.05) 75%);
+      background-size: 200% 100%;
+      animation: shimmer 1.5s infinite;
+    }
+
+    @keyframes shimmer {
+      0% { background-position: 200% 0; }
+      100% { background-position: -200% 0; }
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col overflow-hidden selection:bg-brand-500 selection:text-white">
+
+  <!-- ==================== TOP NAVIGATION BAR ==================== -->
+  <header class="h-20 border-b border-slate-800 bg-slate-950/80 backdrop-blur-md flex items-center justify-between px-6 z-30">
+    <div class="flex items-center gap-4 min-w-0">
+      <!-- Logo -->
+      <div class="flex items-center gap-3 cursor-pointer group" onclick="app.logout()">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-brand-600 to-brand-900 flex items-center justify-center shadow-lg shadow-brand-500/30 overflow-hidden group-hover:scale-105 transition-transform duration-200">
+          <i data-lucide="activity" class="w-6 h-6 text-white"></i>
+        </div>
+        <div>
+          <h1 class="text-sm font-bold text-white leading-tight tracking-tight">Healthcare AI Agent</h1>
+          <p class="text-xs text-slate-400 leading-tight">Clinical API Portal</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- Role Selector -->
+    <div class="flex items-center gap-6 min-w-0">
+      <div class="hidden md:flex items-center gap-3 px-4 py-2 bg-slate-800/50 rounded-full border border-slate-700 backdrop-blur-sm">
+        <span class="text-xs font-medium text-slate-400 uppercase tracking-tighter">Role:</span>
+        <select id="role-select" class="bg-transparent border-none text-white text-sm font-medium focus:ring-0 cursor-pointer appearance-none bg-transparent">
+          <option value="clinician">Clinician</option>
+          <option value="administrator">Administrator</option>
+          <option value="patient">Patient</option>
+          <option value="researcher">Researcher</option>
+        </select>
+        <span class="w-px h-3 bg-slate-600 mx-1"></span>
+        <span id="user-display" class="text-xs text-slate-300 font-medium">Loading...</span>
+      </div>
+
+      <div class="flex items-center gap-3 ml-2 pl-4 border-l border-slate-700">
+        <button id="refresh-token-btn" class="w-9 h-9 rounded-lg glass flex items-center justify-center text-slate-300 hover:text-white hover:bg-white/5 transition-colors" title="Refresh Token">
+          <i data-lucide="refresh-cw" class="w-4 h-4"></i>
+        </button>
+        <button id="sign-out-btn" class="w-9 h-9 rounded-lg glass flex items-center justify-center text-slate-300 hover:text-rose-400 hover:bg-rose-500/10 transition-colors" title="Sign Out">
+          <i data-lucide="log-out" class="w-4 h-4"></i>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- ==================== MAIN CONTENT ==================== -->
+  <div class="flex-1 flex overflow-hidden">
+
+    <!-- Left Sidebar: Role-Based Navigation -->
+    <aside id="sidebar" class="w-80 border-r border-slate-800 bg-slate-900 flex flex-col z-20 transition-all duration-300" data-collapsed="false">
+      <div class="p-4 border-b border-slate-800 flex-shrink-0">
+        <div class="flex items-center gap-2 mb-3">
+          <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+          <span class="text-xs font-semibold text-slate-400 uppercase tracking-wider">Quick Access</span>
+        </div>
+        <div class="space-y-2" id="sidebar-quick-links">
+          <!-- Populated by JS based on role -->
+        </div>
+      </div>
+
+      <div class="flex-1 overflow-y-auto p-4 space-y-4" id="sidebar-endpoint-list">
+        <!-- Populated by JS based on role -->
+      </div>
+
+      <div class="p-4 border-t border-slate-800 bg-slate-950 flex items-center gap-3">
+        <div class="w-8 h-8 rounded-lg bg-brand-500/20 flex items-center justify-center text-brand-400">
+          <i data-lucide="database" class="w-5 h-5"></i>
+        </div>
+        <div class="flex-1">
+          <div class="text-xs font-medium text-slate-300">System Status</div>
+          <div class="flex items-center gap-1 mt-0.5">
+            <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse-soft"></span>
+            <span class="text-xs text-emerald-400">API Connected</span>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Content Area -->
+    <main class="flex-1 flex flex-col overflow-hidden bg-slate-950 relative">
+
+      <!-- Request Panel -->
+      <section class="flex-1 min-h-0 flex flex-col border-b border-slate-800 overflow-hidden">
+        <div class="p-5 border-b border-slate-800 flex items-center justify-between">
+          <div class="flex items-center gap-3">
+            <div class="w-8 h-8 rounded-lg bg-brand-500/10 flex items-center justify-center text-brand-400">
+              <i data-lucide="send" class="w-4 h-4"></i>
+            </div>
+            <h2 class="text-sm font-semibold text-slate-200 leading-tight">API Request</h2>
+          </div>
+          <div class="flex gap-2">
+            <button id="save-preset-btn" class="w-9 h-9 rounded-lg glass flex items-center justify-center text-slate-400 hover:text-white hover:bg-white/5 transition-colors" title="Save Preset">
+              <i data-lucide="save" class="w-4 h-4"></i>
+            </button>
+            <button id="clear-form-btn" class="w-9 h-9 rounded-lg glass flex items-center justify-center text-slate-400 hover:text-white hover:bg-white/5 transition-colors" title="Clear All">
+              <i data-lucide="rotate-ccw" class="w-4 h-4"></i>
+            </button>
+            <button id="toggle-dark-mode-btn" class="w-9 h-9 rounded-lg glass flex items-center justify-center text-slate-400 hover:text-white hover:bg-white/5 transition-colors" title="Toggle Theme">
+              <i data-lucide="sun" class="w-4 h-4"></i>
+            </button>
+          </div>
+        </div>
+
+        <div class="flex-1 overflow-y-auto p-5 space-y-6">
+          <!-- Method & URL -->
+          <div class="grid grid-cols-2 gap-4">
+            <div>
+              <label class="block text-xs font-medium text-slate-400 mb-2 uppercase tracking-wider">HTTP Method</label>
+              <select id="method-select" class="w-full glass-input rounded-lg px-3 py-3 text-sm font-medium text-slate-200 focus:border-brand-500 cursor-pointer">
+                <option value="GET">GET</option>
+                <option value="POST">POST</option>
+                <option value="PUT">PUT</option>
+                <option value="PATCH">PATCH</option>
+                <option value="DELETE">DELETE</option>
+              </select>
+            </div>
+            <div class="relative">
+              <label class="block text-xs font-medium text-slate-400 mb-2 uppercase tracking-wider">Endpoint Path</label>
+              <div class="relative">
+                <input type="text" id="url-input" placeholder="/api/v1/health" class="w-full glass-input rounded-lg px-3 py-3 pl-10 pr-3 text-sm focus:border-brand-500">
+                <div class="absolute left-3 top-1/2 -translate-y-1/2 text-xs text-slate-500">api/v1</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Headers -->
+          <div>
+            <div class="flex items-center justify-between mb-2">
+              <label class="text-xs font-medium text-slate-400 uppercase tracking-wider">Request Headers</label>
+              <button id="add-header-row-btn" class="text-xs text-brand-400 hover:text-brand-300 flex items-center gap-1 transition-colors">+ Add Header</button>
+            </div>
+            <div id="headers-container" class="space-y-2">
+              <!-- Default header rows -->
+              <div class="grid grid-cols-3 gap-2">
+                <input type="text" placeholder="Key" class="glass-input rounded-lg px-3 py-2 text-sm focus:border-brand-500">
+                <input type="text" placeholder="Value" class="glass-input rounded-lg px-3 py-2 text-sm focus:border-brand-500">
+                <button class="text-slate-500 hover:text-rose-400 p-1" title="Remove header"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Body -->
+          <div>
+            <div class="flex items-center justify-between mb-2">
+              <label class="text-xs font-medium text-slate-400 uppercase tracking-wider">Request Body</label>
+              <button id="format-body-btn" class="text-xs text-brand-400 hover:text-brand-300 flex items-center gap-1 transition-colors">
+                <i data-lucide="format" class="w-3 h-3 mr-1"></i> Format JSON
+              </button>
+            </div>
+            <textarea id="body-textarea" rows="7" placeholder='{
+  "key": "value"
+}' class="w-full glass-input rounded-lg p-3 text-sm font-mono text-slate-300 focus:border-brand-500 resize-none"></textarea>
+          </div>
+
+          <!-- Send Button -->
+          <button id="send-request-btn" class="w-full btn-brand rounded-xl px-6 py-5 text-lg font-semibold shadow-lg shadow-brand-500/30 hover:shadow-brand-500/50 transition-all flex items-center justify-center gap-3">
+            <span>Send Request</span>
+            <i data-lucide="arrow-right" class="w-5 h-5"></i>
+          </button>
+
+          <!-- Quick Templates -->
+          <div class="mt-2">
+            <h3 class="text-xs font-medium text-slate-500 uppercase tracking-wider mb-3">Quick Templates</h3>
+            <div class="grid grid-cols-2 gap-3" id="template-container">
+              <!-- Populated by JS -->
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Response Panel -->
+      <section class="h-[420px] min-h-[200px] bg-slate-900 border-t border-slate-800 flex flex-col overflow-hidden relative">
+        <!-- Response Header -->
+        <div class="p-4 border-b border-slate-800 flex items-center justify-between bg-slate-900/50 shrink-0">
+          <div class="flex items-center gap-3">
+            <i data-lucide="terminal" class="w-4 h-4 text-slate-400"></i>
+            <h2 class="text-sm font-semibold text-slate-200">Response</h2>
+          </div>
+          <div class="flex items-center gap-3">
+            <span id="response-status-badge" class="px-3 py-1.5 rounded-lg text-xs font-medium border bg-slate-800 text-slate-400 border-slate-700">--</span>
+            <span id="response-time-badge" class="text-xs text-slate-500 font-mono">-- ms</span>
+            <button id="copy-response-btn" class="w-9 h-9 rounded-lg glass flex items-center justify-center text-slate-400 hover:text-white hover:bg-white/5 transition-colors" title="Copy Response">
+              <i data-lucide="copy" class="w-4 h-4"></i>
+            </button>
+          </div>
+        </div>
+
+        <!-- Response Body -->
+        <div class="flex-1 overflow-auto p-4 font-mono text-sm leading-relaxed" id="response-content">
+          <div class="flex h-full items-center justify-center">
+            <div class="flex flex-col items-center gap-4 text-slate-500">
+              <i data-lucide="inbox" class="w-10 h-10 opacity-50"></i>
+              <p>No response yet. Select an endpoint and send a request.</p>
+              <button id="try-default-btn" class="text-xs text-brand-400 hover:text-brand-300 underline underline-offset-4">
+                Try default endpoint →
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+    </main>
+  </div>
+
+  <!-- ==================== TOAST NOTIFICATIONS ==================== -->
+  <div id="toast-container" class="fixed bottom-6 right-6 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- ==================== APP LOGIC ==================== -->
+  <script>
+    // ================= CONFIGURATION =================
+    const CONFIG = {
+      API_ROOT: 'http://127.0.0.1:8001/api/v1',
+      DEFAULT_ENDPOINT: '/health',
+      STORAGE_KEY_TOKEN: 'hcai_token',
+      STORAGE_KEY_ROLE: 'hcai_role',
+      STORAGE_KEY_USER: 'hcai_user',
+    };
+
+    // ================= ROLE CONFIGURATION =================
+    const ROLE_CONFIG = {
+      clinician: {
+        label: 'Clinician',
+        color: 'text-brand-400',
+        bg: 'bg-brand-500/10',
+        border: 'border-brand-500/20',
+        quickLinks: [
+          { label: 'Orders', path: '/orders', method: 'GET', icon: 'clipboard-list' },
+          { label: 'Patients', path: '/patients', method: 'GET', icon: 'users' },
+          { label: 'Lab Results', path: '/results', method: 'GET', icon: 'flask-conical' },
+          { label: 'Care Plans', path: '/care-plans', method: 'GET', icon: 'layout-grid' },
+          { label: 'Medications', path: '/medications', method: 'GET', icon: 'pill' },
+          { label: 'Imaging', path: '/imaging', method: 'GET', icon: 'image' },
+        ],
+        templates: [
+          { method: 'GET', path: '/health', label: 'Health Check' },
+          { method: 'GET', path: '/orders', label: 'Patient Orders' },
+          { method: 'POST', path: '/orders', label: 'New Order', body: '{"patient_id":"uuid","test_type":"CBC","priority":"routine"}' },
+        ],
+      },
+      administrator: {
+        label: 'Administrator',
+        color: 'text-amber-400',
+        bg: 'bg-amber-500/10',
+        border: 'border-amber-500/20',
+        quickLinks: [
+          { label: 'Billing', path: '/billing', method: 'GET', icon: 'credit-card' },
+          { label: 'Reports', path: '/reports', method: 'GET', icon: 'bar-chart-3' },
+          { label: 'Users', path: '/users', method: 'GET', icon: 'user-check' },
+          { label: 'Claims', path: '/claims', method: 'GET', icon: 'file-text' },
+        ],
+        templates: [
+          { method: 'GET', path: '/health', label: 'Health Check' },
+          { method: 'GET', path: '/billing', label: 'Billing Summary' },
+          { method: 'GET', path: '/reports', label: 'System Reports' },
+        ],
+      },
+      patient: {
+        label: 'Patient',
+        color: 'text-emerald-400',
+        bg: 'bg-emerald-500/10',
+        border: 'border-emerald-500/20',
+        quickLinks: [
+          { label: 'My Records', path: '/records', method: 'GET', icon: 'folder-open' },
+          { label: 'Messages', path: '/messages', method: 'GET', icon: 'message-circle' },
+          { label: 'Appointments', path: '/appointments', method: 'GET', icon: 'calendar' },
+          { label: 'Lab Results', path: '/results', method: 'GET', icon: 'flask-conical' },
+        ],
+        templates: [
+          { method: 'GET', path: '/health', label: 'Health Check' },
+          { method: 'GET', path: '/records', label: 'My Health Records' },
+          { method: 'GET', path: '/messages', label: 'Messages' },
+        ],
+      },
+      researcher: {
+        label: 'Researcher',
+        color: 'text-purple-400',
+        bg: 'bg-purple-500/10',
+        border: 'border-purple-500/20',
+        quickLinks: [
+          { label: 'Cohort Builder', path: '/cohort', method: 'GET', icon: 'layers' },
+          { label: 'Datasets', path: '/datasets', method: 'GET', icon: 'database' },
+          { label: 'Export', path: '/export', method: 'POST', icon: 'download' },
+        ],
+        templates: [
+          { method: 'GET', path: '/health', label: 'Health Check' },
+          { method: 'GET', path: '/cohort', label: 'Cohort Builder' },
+          { method: 'POST', path: '/export', label: 'Export Data', body: '{"format":"json","fields":["patient_id","diagnosis"]}' },
+        ],
+      },
+    };
+
+    // ================= STATE =================
+    const state = {
+      role: localStorage.getItem(CONFIG.STORAGE_KEY_ROLE) || 'clinician',
+      user: JSON.parse(localStorage.getItem(CONFIG.STORAGE_KEY_USER) || '{}'),
+      token: localStorage.getItem(CONFIG.STORAGE_KEY_TOKEN) || '',
+      endpoints: [],
+      currentResponse: null,
+    };
+
+    // ================= DOM ELEMENTS =================
+    const els = {
+      roleSelect: document.getElementById('role-select'),
+      userDisplay: document.getElementById('user-display'),
+      sidebarQuickLinks: document.getElementById('sidebar-quick-links'),
+      sidebarEndpointList: document.getElementById('sidebar-endpoint-list'),
+      methodSelect: document.getElementById('method-select'),
+      urlInput: document.getElementById('url-input'),
+      headersContainer: document.getElementById('headers-container'),
+      bodyTextarea: document.getElementById('body-textarea'),
+      sendBtn: document.getElementById('send-request-btn'),
+      templateContainer: document.getElementById('template-container'),
+      responseContent: document.getElementById('response-content'),
+      responseStatusBadge: document.getElementById('response-status-badge'),
+      responseTimeBadge: document.getElementById('response-time-badge'),
+      copyResponseBtn: document.getElementById('copy-response-btn'),
+      toastContainer: document.getElementById('toast-container'),
+      addHeaderBtn: document.getElementById('add-header-row-btn'),
+      clearFormBtn: document.getElementById('clear-form-btn'),
+      tryDefaultBtn: document.getElementById('try-default-btn'),
+      formatBodyBtn: document.getElementById('format-body-btn'),
+    };
+
+    // ================= INITIALIZATION =================
+    function init() {
+      // Restore state
+      const savedRole = localStorage.getItem(CONFIG.STORAGE_KEY_ROLE);
+      if (savedRole) {
+        state.role = savedRole;
+        els.roleSelect.value = savedRole;
+      }
+      const savedToken = localStorage.getItem(CONFIG.STORAGE_KEY_TOKEN);
+      if (savedToken) state.token = savedToken;
+
+      // Setup listeners
+      els.roleSelect.addEventListener('change', onRoleChange);
+      els.addHeaderBtn.addEventListener('click', addHeaderRow);
+      els.clearFormBtn.addEventListener('click', clearForm);
+      els.sendBtn.addEventListener('click', sendRequest);
+      els.copyResponseBtn.addEventListener('click', copyResponse);
+      els.tryDefaultBtn.addEventListener('click', () => loadTemplate(CONFIG.DEFAULT_ENDPOINT, 'GET'));
+      els.formatBodyBtn.addEventListener('click', formatBody);
+
+      // Default header
+      addHeaderRow('Content-Type', 'application/json');
+
+      // Load everything
+      renderRoleUI();
+      loadEndpoints();
+      renderTemplates();
+    }
+
+    // ================= ROLE HANDLING =================
+    function onRoleChange() {
+      state.role = els.roleSelect.value;
+      localStorage.setItem(CONFIG.STORAGE_KEY_ROLE, state.role);
+      renderRoleUI();
+      renderTemplates();
+      showToast(`Role switched to ${ROLE_CONFIG[state.role].label}`, 'info');
+    }
+
+    function renderRoleUI() {
+      const config = ROLE_CONFIG[state.role];
+
+      // Update role badge text
+      if (els.userDisplay) {
+        els.userDisplay.textContent = state.user.name || state.user.email || 'Anonymous';
+      }
+
+      // Render quick links
+      els.sidebarQuickLinks.innerHTML = config.quickLinks.map(link => `
+        <div class="endpoint-item glass rounded-lg p-2.5 cursor-pointer hover:border-brand-500/50 transition-all group"
+             onclick="app.loadTemplate('${link.path}', '${link.method}')">
+          <div class="flex items-center gap-2">
+            <i data-lucide="${link.icon}" class="w-4 h-4 ${config.color}"></i>
+            <span class="text-xs font-medium text-slate-300 group-hover:text-white transition-colors">${link.label}</span>
+          </div>
+          <div class="text-[10px] text-slate-500 mt-0.5 font-mono">${link.method} ${link.path}</div>
+        </div>
+      `).join('');
+
+      lucide.createIcons();
+    }
+
+    // ================= ENDPOINTS =================
+    async function loadEndpoints() {
+      try {
+        const res = await fetch(`${CONFIG.API_ROOT}/docs/json`);
+        if (!res.ok) throw new Error('Failed to fetch OpenAPI spec');
+        const spec = await res.json();
+        const paths = spec.paths || {};
+
+        const items = [];
+        for (const [path, methods] of Object.entries(paths)) {
+          if (typeof methods !== 'object') continue;
+          for (const [verb, details] of Object.entries(methods)) {
+            if (typeof details !== 'object') continue;
+            items.push({
+              verb: verb.toUpperCase(),
+              path,
+              summary: details.summary || details.operationId || path,
+            });
+          }
+        }
+        items.sort((a, b) => a.path.localeCompare(b.path));
+        state.endpoints = items;
+        renderEndpointList(items);
+      } catch (err) {
+        console.error(err);
+        els.sidebarEndpointList.innerHTML = `
+          <div class="p-4 text-center">
+            <i data-lucide="alert-circle" class="w-6 h-6 text-rose-500 mx-auto mb-2"></i>
+            <p class="text-xs text-rose-400 font-medium">Failed to load API spec</p>
+            <p class="text-xs text-slate-500 mt-1">Ensure server is running</p>
+          </div>
+        `;
+        lucide.createIcons();
+      }
+    }
+
+    function renderEndpointList(items) {
+      const html = items.map(item => {
+        const verbColor = item.verb === 'GET' ? 'text-emerald-400' :
+                          item.verb === 'POST' ? 'text-brand-400' :
+                          item.verb === 'PUT' || item.verb === 'PATCH' ? 'text-amber-400' :
+                          'text-rose-400';
+        return `
+          <div class="endpoint-item glass rounded-lg p-2.5 cursor-pointer hover:border-brand-500/50 transition-all group"
+               onclick="app.loadTemplate('${item.path}', '${item.verb}')">
+            <div class="flex items-center justify-between mb-1">
+              <span class="text-[10px] font-bold ${verbColor} uppercase tracking-tighter">${item.verb}</span>
+              <i data-lucide="chevron-right" class="w-3 h-3 text-slate-600 group-hover:text-slate-400 transition-colors"></i>
+            </div>
+            <div class="font-mono text-xs text-slate-300 truncate leading-tight">${item.path}</div>
+            <div class="text-[10px] text-slate-500 mt-0.5 truncate">${item.summary}</div>
+          </div>
+        `;
+      }).join('');
+      els.sidebarEndpointList.innerHTML = html;
+      lucide.createIcons();
+    }
+
+    // ================= TEMPLATES =================
+    function renderTemplates() {
+      const config = ROLE_CONFIG[state.role];
+      els.templateContainer.innerHTML = config.templates.map(t => `
+        <button class="template-btn glass rounded-lg p-3 text-left hover:border-brand-500/50 transition-colors text-xs"
+                onclick="app.loadTemplate('${t.path}', '${t.method}', ${JSON.stringify(t.body || '')})">
+          <div class="flex items-center justify-between mb-1">
+            <span class="text-[10px] font-bold text-brand-400 uppercase tracking-tighter">${t.method}</span>
+            <span class="text-[10px] font-bold text-slate-500">${t.label}</span>
+          </div>
+          <div class="font-mono text-[10px] text-slate-400 truncate">${t.path}</div>
+        </button>
+      `).join('');
+      lucide.createIcons();
+    }
+
+    // ================= UI ACTIONS =================
+    window.app = {
+      loadTemplate(path, method, body = '') {
+        els.methodSelect.value = method;
+        els.urlInput.value = path.startsWith('/') ? path : '/' + path;
+        els.bodyTextarea.value = body || '';
+        els.bodyTextarea.style.height = 'auto';
+        els.bodyTextarea.style.height = els.bodyTextarea.scrollHeight + 'px';
+        // Clear headers and add default
+        els.headersContainer.innerHTML = '';
+        addHeaderRow('Content-Type', 'application/json');
+        if (state.token) {
+          addHeaderRow('Authorization', `Bearer ${state.token}`);
+        }
+      },
+
+      addHeaderRow(key = '', value = '') {
+        const row = document.createElement('div');
+        row.className = 'grid grid-cols-3 gap-2';
+        row.innerHTML = `
+          <input type="text" placeholder="Key" value="${escapeHtml(key)}" class="glass-input rounded-lg px-3 py-2 text-sm focus:border-brand-500">
+          <input type="text" placeholder="Value" value="${escapeHtml(value)}" class="glass-input rounded-lg px-3 py-2 text-sm focus:border-brand-500">
+          <button class="text-slate-500 hover:text-rose-400 p-1" title="Remove"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
+        `;
+        els.headersContainer.appendChild(row);
+        lucide.createIcons();
+        row.querySelector('button').addEventListener('click', () => row.remove());
+      },
+
+      clearForm() {
+        els.urlInput.value = CONFIG.DEFAULT_ENDPOINT;
+        els.bodyTextarea.value = '';
+        els.headersContainer.innerHTML = '';
+        addHeaderRow('Content-Type', 'application/json');
+        if (state.token) addHeaderRow('Authorization', `Bearer ${state.token}`);
+        els.responseContent.innerHTML = `
+          <div class="flex h-full items-center justify-center">
+            <div class="flex flex-col items-center gap-4 text-slate-500">
+              <i data-lucide="inbox" class="w-10 h-10 opacity-50"></i>
+              <p>No response yet. Select an endpoint and send a request.</p>
+              <button id="try-default-btn" class="text-xs text-brand-400 hover:text-brand-300 underline underline-offset-4">
+                Try default endpoint →
+              </button>
+            </div>
+          </div>
+        `;
+        lucide.createIcons();
+        els.responseStatusBadge.textContent = '--';
+        els.responseTimeBadge.textContent = '-- ms';
+        els.responseStatusBadge.className = 'px-3 py-1.5 rounded-lg text-xs font-medium border bg-slate-800 text-slate-400 border-slate-700';
+      },
+
+      formatBody() {
+        try {
+          const parsed = JSON.parse(els.bodyTextarea.value);
+          els.bodyTextarea.value = JSON.stringify(parsed, null, 2);
+        } catch {
+          // Leave as-is if invalid JSON
+        }
+      },
+    };
+
+    // ================= REQUEST SENDING =================
+    async function sendRequest() {
+      const method = els.methodSelect.value.toUpperCase();
+      const path = els.urlInput.value.trim();
+      if (!path) {
+        showToast('Please enter an endpoint path', 'error');
+        return;
+      }
+
+      // Build headers
+      const headers = {};
+      els.headersContainer.querySelectorAll('div.grid').forEach(row => {
+        const [keyInput, valInput] = row.querySelectorAll('input');
+        const k = keyInput.value.trim();
+        const v = valInput.value.trim();
+        if (k) headers[k] = v;
+      });
+
+      // Add auth token
+      if (state.token) {
+        headers['Authorization'] = `Bearer ${state.token}`;
+      }
+
+      // Build body
+      let body = null;
+      if (method !== 'GET' && els.bodyTextarea.value.trim()) {
+        try {
+          body = JSON.parse(els.bodyTextarea.value);
+          if (!headers['Content-Type']) headers['Content-Type'] = 'application/json';
+        } catch {
+          body = els.bodyTextarea.value;
+          if (!headers['Content-Type']) headers['Content-Type'] = 'text/plain';
+        }
+      }
+
+      // UI loading state
+      const originalBtnHtml = els.sendBtn.innerHTML;
+      els.sendBtn.disabled = true;
+      els.sendBtn.innerHTML = `<i data-lucide="loader-circle" class="w-5 h-5 animate-spin"></i> Sending...`;
+      lucide.createIcons();
+
+      const start = performance.now();
+      try {
+        const res = await fetch(`${CONFIG.API_ROOT}${path}`, {
+          method,
+          headers,
+          body: body ? (typeof body === 'string' ? body : JSON.stringify(body)) : undefined,
+        });
+
+        const duration = Math.round(performance.now() - start);
+        const text = await res.text();
+
+        // Status badge
+        let statusClass = 'bg-slate-800 text-slate-400 border border-slate-700';
+        if (res.status >= 200 && res.status < 300) statusClass = 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30';
+        else if (res.status >= 400) statusClass = 'bg-rose-500/20 text-rose-400 border border-rose-500/30';
+
+        els.responseStatusBadge.className = `px-3 py-1.5 rounded-lg text-xs font-medium border ${statusClass}`;
+        els.responseStatusBadge.textContent = res.status;
+        els.responseTimeBadge.textContent = `${duration} ms`;
+
+        // Render body with syntax highlighting
+        let pretty = text;
+        try { pretty = JSON.stringify(JSON.parse(text), null, 2); } catch {}
+        const highlighted = syntaxHighlight(pretty);
+        els.responseContent.innerHTML = `<pre class="overflow-x-auto whitespace-pre-wrap break-words"><code class="text-slate-200">${highlighted}</code></pre>`;
+        lucide.createIcons();
+
+        // Enable copy
+        els.copyResponseBtn.classList.remove('opacity-50', 'pointer-events-none');
+        state.currentResponse = pretty;
+
+        showToast(`Request completed (${res.status}) in ${duration}ms`, 'success');
+
+      } catch (err) {
+        els.responseStatusBadge.className = 'px-3 py-1.5 rounded-lg text-xs font-medium bg-rose-500/20 text-rose-400 border border-rose-500/30';
+        els.responseStatusBadge.textContent = 'ERR';
+        els.responseTimeBadge.textContent = '-- ms';
+        els.responseContent.innerHTML = `<pre class="text-rose-400 overflow-x-auto whitespace-pre-wrap break-words">${escapeHtml(err.message)}</pre>`;
+        showToast('Request failed: ' + err.message, 'error');
+      } finally {
+        els.sendBtn.disabled = false;
+        els.sendBtn.innerHTML = originalBtnHtml;
+        lucide.createIcons();
+      }
+    }
+
+    // ================= UTILITIES =================
+    function copyResponse() {
+      if (!state.currentResponse) return;
+      navigator.clipboard.writeText(state.currentResponse);
+      showToast('Response copied to clipboard', 'success');
+    }
+
+    function escapeHtml(str) {
+      const div = document.createElement('div');
+      div.textContent = str;
+      return div.innerHTML;
+    }
+
+    function syntaxHighlight(json) {
+      if (typeof json !== 'string') return '';
+      json = json.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      return json.replace(/("(\\u[a-zA-Z0-9]{4}|\\[^u]|[^\\"])*"(\s*:)?|\b(true|false|null)\b|-?\d+(?:\.\d*)?(?:[eE][+-]?\d+)?)/g, function (match) {
+        let cls = 'number';
+        if (/^"/.test(match)) {
+          cls = match.endsWith(':') ? 'key' : 'string';
+        } else if (/true|false/.test(match)) {
+          cls = 'boolean';
+        } else if (/null/.test(match)) {
+          cls = 'null';
+        }
+        return '<span class="code-token-' + cls + '">' + match + '</span>';
+      });
+    }
+
+    function showToast(message, type = 'info') {
+      const container = els.toastContainer;
+      const toast = document.createElement('div');
+      const colors = {
+        success: 'bg-emerald-500/90 text-white border border-emerald-400/30',
+        error: 'bg-rose-500/90 text-white border border-rose-400/30',
+        info: 'bg-brand-500/90 text-white border border-brand-400/30',
+      };
+      const iconName = type === 'success' ? 'check-circle' : type === 'error' ? 'alert-circle' : 'info';
+      toast.className = `pointer-events-auto flex items-center gap-3 px-4 py-3 rounded-xl shadow-lg shadow-black/30 border ${colors[type]} animate-slide-up`;
+      toast.innerHTML = `
+        <i data-lucide="${iconName}" class="w-4 h-4"></i>
+        <span class="text-sm font-medium">${escapeHtml(message)}</span>
+        <button class="ml-auto opacity-70 hover:opacity-100" onclick="this.parentElement.remove()"><i data-lucide="x" class="w-3 h-3"></i></button>
+      `;
+      container.appendChild(toast);
+      lucide.createIcons();
+      setTimeout(() => toast.remove(), 4000);
+    }
+
+    // Start
+    document.addEventListener('DOMContentLoaded', init);
+  </script>
+</body>
+</html>
