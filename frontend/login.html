@@ -133,7 +133,7 @@
 
   <!-- Main Content -->
   <main class="flex-1 flex items-center justify-center p-8 bg-slate-950 overflow-y-auto">
-    <div class="max-w-4xl w-full flex flex-col lg:flex-row gap-8 min-h-[600px]">
+    <div class="max-w-6xl w-full flex flex-col lg:flex-row gap-8 min-h-[600px] py-8">
 
       <!-- Left: Welcome & Info -->
       <div class="flex-1 flex flex-col justify-between">
@@ -187,13 +187,15 @@
           </div>
         </div>
 
-        <div class="mt-8 p-4 glass-card rounded-xl text-sm text-slate-400">
-          <p class="font-medium text-white mb-2">About This Portal</p>
-          <ul class="list-disc pl-4 space-y-1 text-xs">
-            <li>Role-based access control for HIPAA compliance</li>
-            <li>AI agent integration in every clinical category</li>
-            <li>WCAG AA accessible design</li>
-            <li>Dark mode optimized for clinical environments</li>
+        <div class="mt-8 p-6 glass-card rounded-2xl text-sm text-slate-300 border border-brand-500/20">
+          <p class="font-bold text-white mb-2 flex items-center gap-2">
+            <i data-lucide="info" class="w-4 h-4 text-brand-400"></i> About This Portal
+          </p>
+          <ul class="list-disc pl-4 space-y-1.5 text-xs text-slate-400">
+            <li>Role-based access control for HIPAA compliance & secure data handling</li>
+            <li>AI agent integration in every clinical category (Clinical, Patient, Admin, Research)</li>
+            <li>WCAG AA accessible design with optimized dark mode for clinical environments</li>
+            <li>Real-time API integration with FastAPI backend</li>
           </ul>
         </div>
       </div>
