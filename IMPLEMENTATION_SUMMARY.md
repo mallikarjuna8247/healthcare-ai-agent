@@ -147,6 +147,36 @@ healthcare-ai-agent/
 │   ├── pyproject.toml
 │   ├── Dockerfile
 │   └── docker-compose.yml
+├── frontend/                 # React + Vite + TypeScript frontend
+│   ├── public/
+│   │   └── favicon.svg
+│   ├── src/
+│   │   ├── components/
+│   │   │   ├── ui/           # Reusable UI components
+│   │   │   └── Layout.tsx    # Main layout with sidebar
+│   │   ├── contexts/
+│   │   │   └── AuthContext.tsx  # Authentication state
+│   │   ├── lib/
+│   │   │   ├── api.ts        # API client with SSE streaming
+│   │   │   └── utils.ts      # Utility functions
+│   │   ├── pages/
+│   │   │   ├── LoginPage.tsx
+│   │   │   ├── PatientDashboard.tsx
+│   │   │   ├── DoctorDashboard.tsx
+│   │   │   ├── AdminDashboard.tsx
+│   │   │   └── ChatPage.tsx
+│   │   ├── types/
+│   │   │   └── index.ts      # TypeScript types
+│   │   ├── App.tsx           # App routes
+│   │   ├── main.tsx          # Entry point
+│   │   └── index.css         # Global styles + Tailwind
+│   ├── package.json
+│   ├── tsconfig.json
+│   ├── vite.config.ts
+│   ├── tailwind.config.js
+│   ├── postcss.config.js
+│   ├── .gitignore
+│   └── README.md
 ├── localstack/
 │   └── init-aws.sh           # LocalStack init
 ├── docker-compose.yml
@@ -262,6 +292,7 @@ python -m scripts.ingest_documents \
 2. **Run migrations**: `alembic upgrade head`
 3. **Test auth flow**: Register → Login → Chat
 4. **Ingest sample documents** for RAG testing
+5. **Start frontend**: `cd frontend && npm install && npm run dev`
 
 ### Short-term (Week 2-3)
 1. **Implement Doctor Assistant Agent** with clinical tools
@@ -271,11 +302,11 @@ python -m scripts.ingest_documents \
 5. **Implement audit logging middleware** for all API calls
 
 ### Medium-term (Month 1-2)
-1. **Frontend** (React + Vite + TypeScript) with SSE chat UI
-2. **Real AWS deployment** (ECS Fargate, RDS, S3, Secrets Manager)
-3. **HIPAA compliance hardening** (encryption, audit, BAA)
-4. **Clinical validation** with medical advisors
-5. **Monitoring** (CloudWatch, structured logging, tracing)
+1. **Real AWS deployment** (ECS Fargate, RDS, S3, Secrets Manager)
+2. **HIPAA compliance hardening** (encryption, audit, BAA)
+3. **Clinical validation** with medical advisors
+4. **Monitoring** (CloudWatch, structured logging, tracing)
+5. **Frontend enhancements**: File uploads, voice input, offline support
 
 ---
 
