@@ -35,6 +35,8 @@ services:
       - AWS_ACCESS_KEY_ID=test
       - AWS_SECRET_ACCESS_KEY=test
       - AWS_REGION=us-east-1
+      - CELERY_BROKER_URL=redis://redis:6379/0
+      - CELERY_RESULT_BACKEND=redis://redis:6379/0
     volumes:
       # Mount source for hot reload
       - ./backend/app:/app/app
@@ -43,6 +45,7 @@ services:
         source: ${USERPROFILE}/.aws
         target: /root/.aws
         read_only: true
+      - healthcare_uploads:/app/uploads
     # Override command to use debugpy for debugging
     # command:
     #   - python
@@ -139,6 +142,7 @@ services:
       - AWS_REGION=us-east-1
     volumes:
       - ./backend/app:/app/app
+      - healthcare_uploads:/app/uploads
     depends_on:
       db:
         condition: service_healthy
@@ -146,6 +150,8 @@ services:
         condition: service_healthy
       localstack:
         condition: service_healthy
+    env_file:
+      - .env
 
   # Celery beat for scheduled tasks
   celery-beat:
@@ -195,4 +201,5 @@ volumes:
   mailhog_data:
   redis_data:
   celery_beat_data:
+  healthcare_uploads:
   # pgadmin_data:
