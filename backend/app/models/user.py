@@ -51,7 +51,11 @@ class User(Base):
     )
     full_name: Mapped[str | None] = mapped_column(String(255), nullable=True)
     role: Mapped[Role] = mapped_column(
-        Enum(Role, native_enum=False),
+        Enum(
+            Role,
+            native_enum=False,
+            values_callable=lambda enum_cls: [member.value for member in enum_cls],
+        ),
         default=Role.PATIENT,
         nullable=False,
         index=True,
@@ -97,6 +101,16 @@ class User(Base):
         back_populates="user",
         lazy="selectin",
     )
+        # Relationships
+    organization: Mapped["Organization"] = relationship(
+        back_populates="users",
+        lazy="selectin",
+    )
+    conversations: Mapped[list["Conversation"]] = relationship(
+        back_populates="user",
+        lazy="selectin",
+    )
+    # ... keep the rest of your existing relationships
 
     __table_args__ = (
         Index("ix_users_email_active", "email", "is_active"),

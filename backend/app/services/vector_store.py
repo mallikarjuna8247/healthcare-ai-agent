@@ -40,7 +40,7 @@ class VectorStoreService:
                 content=chunk["content"],
                 token_count=chunk.get("token_count", len(chunk["content"].split())),
                 embedding=embedding,
-                metadata=chunk.get("metadata", {}),
+                meta=chunk.get("metadata", {}),
             )
             if session:
                 session.add(chunk_obj)

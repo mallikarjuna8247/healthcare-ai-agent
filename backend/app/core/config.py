@@ -20,6 +20,10 @@ class Settings(BaseSettings):
 
     LLM_PROVIDER: str = "bedrock"
 
+    OLLAMA_BASE_URL: str = "http://host.docker.internal:11434"
+
+    EMBEDDING_PROVIDER: str = "bedrock"
+
     LLM_MODEL_ID: str = ""
 
     EMBEDDING_MODEL_ID: str = (

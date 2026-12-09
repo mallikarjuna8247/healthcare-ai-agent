@@ -10,6 +10,8 @@ from jose import JWTError, jwt
 from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from app.security.permissions import Permission, RolePermissions
+from uuid import UUID, uuid4
 
 from app.core.config import settings
 from app.db.session import get_db
@@ -51,7 +53,7 @@ def create_access_token(
         "organization_id": str(organization_id) if organization_id else None,
         "exp": expire,
         "iat": now,
-        "jti": f"{user_id}-{int(now.timestamp())}",
+        "jti": str(uuid4()),
     }
 
     encoded_jwt = jwt.encode(to_encode, settings.SECRET_KEY, algorithm="HS256")
@@ -137,18 +139,35 @@ def require_roles(*allowed_roles: Role):
     return role_checker
 
 
-def require_permissions(*required_permissions: str):
+def require_permissions(*required_permissions: Permission):
     """Dependency that requires specific permissions."""
 
     async def permission_checker(
         current_user: Annotated[User, Depends(get_current_active_user)],
     ) -> User:
-        user_permissions = RolePermissions.get_permissions(current_user.role)
-        if not all(p in user_permissions for p in required_permissions):
+
+        user_permissions = RolePermissions.get_permissions(
+            current_user.role
+        )
+
+        missing_permissions = [
+            permission
+            for permission in required_permissions
+            if permission not in user_permissions
+        ]
+
+        if missing_permissions:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
-                detail=f"Required permissions: {', '.join(required_permissions)}",
+                detail={
+                    "message": "Insufficient permissions",
+                    "required_permissions": [
+                        permission.value
+                        for permission in missing_permissions
+                    ],
+                },
             )
+
         return current_user
 
     return permission_checker

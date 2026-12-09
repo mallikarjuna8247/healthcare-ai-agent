@@ -36,7 +36,7 @@ async def chat_non_streaming(
         conversation = Conversation(
             user_id=current_user.id,
             agent_type=chat_request.agent_type,
-            metadata=chat_request.metadata,
+            meta=chat_request.metadata,
         )
         db.add(conversation)
         await db.flush()
@@ -60,7 +60,7 @@ async def chat_non_streaming(
         user_id=current_user.id,
         role=MessageRole.USER,
         content=chat_request.message,
-        metadata=chat_request.metadata,
+        meta=chat_request.metadata,
     )
     db.add(user_message)
 
@@ -73,7 +73,7 @@ async def chat_non_streaming(
         role=MessageRole.ASSISTANT,
         content=response_content,
         model_used=settings.LLM_MODEL_ID or "placeholder",
-        metadata={"agent_type": chat_request.agent_type},
+        meta={"agent_type": chat_request.agent_type},
     )
     db.add(assistant_message)
 
@@ -104,7 +104,7 @@ async def chat_streaming(
         conversation = Conversation(
             user_id=current_user.id,
             agent_type=chat_request.agent_type,
-            metadata=chat_request.metadata,
+            meta=chat_request.metadata,
         )
         db.add(conversation)
         await db.flush()
@@ -127,7 +127,7 @@ async def chat_streaming(
         user_id=current_user.id,
         role=MessageRole.USER,
         content=chat_request.message,
-        metadata=chat_request.metadata,
+        meta=chat_request.metadata,
     )
     db.add(user_message)
     await db.commit()
@@ -175,7 +175,7 @@ async def chat_streaming(
             content=full_response,
             model_used=settings.LLM_MODEL_ID or "placeholder",
             token_count=len(full_response.split()),
-            metadata={"agent_type": chat_request.agent_type},
+            meta={"agent_type": chat_request.agent_type},
         )
         db.add(assistant_message)
 
@@ -201,76 +201,65 @@ async def chat_streaming(
     )
 
 
+
+
 @router.post("/stream/anonymous")
 async def chat_streaming_anonymous(
     chat_request: ChatRequest,
-    request: Request,
-    db: AsyncSession = Depends(get_db),
 ):
-    """Anonymous streaming chat (no auth required) - for demo/testing."""
-    # Create anonymous conversation
-    conversation = Conversation(
-        user_id=None,  # Anonymous
-        agent_type=chat_request.agent_type,
-        metadata={**chat_request.metadata, "anonymous": True},
-    )
-    db.add(conversation)
-    await db.flush()
-    conversation_id = conversation.id
+    """Anonymous streaming chat without database persistence."""
 
-    # Save user message
-    user_message = Message(
-        conversation_id=conversation_id,
-        user_id=None,
-        role=MessageRole.USER,
-        content=chat_request.message,
-        metadata=chat_request.metadata,
-    )
-    db.add(user_message)
-    await db.commit()
+    conversation_id = uuid.uuid4()
+    message_id = uuid.uuid4()
 
     async def event_generator() -> AsyncGenerator[str, None]:
-        message_id = uuid.uuid4()
+        import asyncio
 
-        yield f"data: {ChatStreamChunk(type='metadata', conversation_id=conversation_id, message_id=message_id, metadata={'anonymous': True}).model_dump_json()}\n\n"
+        # Send metadata event
+        metadata_chunk = ChatStreamChunk(
+            type="metadata",
+            conversation_id=conversation_id,
+            message_id=message_id,
+            metadata={"anonymous": True},
+        )
 
+        yield f"data: {metadata_chunk.model_dump_json()}\n\n"
+
+        # Generate anonymous response
         response_parts = [
             "Hello! I'm the Healthcare AI Assistant (anonymous mode). ",
             f"You asked: '{chat_request.message}'. ",
             "For full features including conversation history and personalized responses, ",
-            "please create an account or log in."
+            "please create an account or log in.",
         ]
 
         full_response = ""
+
         for part in response_parts:
             full_response += part
+
             chunk = ChatStreamChunk(
                 type="content",
                 content=part,
                 conversation_id=conversation_id,
                 message_id=message_id,
             )
+
             yield f"data: {chunk.model_dump_json()}\n\n"
-            import asyncio
             await asyncio.sleep(0.05)
 
-        yield f"data: {ChatStreamChunk(type='done', conversation_id=conversation_id, message_id=message_id, metadata={'token_count': len(full_response.split())}).model_dump_json()}\n\n"
-
-        assistant_message = Message(
-            id=message_id,
+        # Send completion event
+        done_chunk = ChatStreamChunk(
+            type="done",
             conversation_id=conversation_id,
-            user_id=None,
-            role=MessageRole.ASSISTANT,
-            content=full_response,
-            model_used=settings.LLM_MODEL_ID or "placeholder",
-            token_count=len(full_response.split()),
-            metadata={"anonymous": True},
+            message_id=message_id,
+            metadata={
+                "token_count": len(full_response.split()),
+                "anonymous": True,
+            },
         )
-        db.add(assistant_message)
 
-        from datetime import datetime, timezone
-        conversation.updated_at = datetime.now(timezone.utc)
-        await db.commit()
+        yield f"data: {done_chunk.model_dump_json()}\n\n"
 
     return StreamingResponse(
         event_generator(),
@@ -281,3 +270,4 @@ async def chat_streaming_anonymous(
             "X-Accel-Buffering": "no",
         },
     )
+

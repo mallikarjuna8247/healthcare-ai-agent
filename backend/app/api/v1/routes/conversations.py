@@ -34,7 +34,7 @@ async def create_conversation(
         user_id=current_user.id,
         title=conversation_data.title,
         agent_type=conversation_data.agent_type,
-        metadata=conversation_data.metadata,
+        meta=conversation_data.metadata,
     )
 
     db.add(conversation)
@@ -111,6 +111,10 @@ async def update_conversation(
         )
 
     update_data = conversation_update.model_dump(exclude_unset=True)
+
+    if "metadata" in update_data:
+        update_data["meta"] = update_data.pop("metadata")
+
     for field, value in update_data.items():
         setattr(conversation, field, value)
 
@@ -206,7 +210,7 @@ async def create_message(
         content=message_data.content,
         tool_calls=message_data.tool_calls,
         tool_call_id=message_data.tool_call_id,
-        metadata=message_data.metadata,
+        meta=message_data.metadata,
     )
 
     db.add(message)

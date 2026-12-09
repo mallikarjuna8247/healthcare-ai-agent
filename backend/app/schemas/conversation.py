@@ -4,7 +4,7 @@ from datetime import datetime
 from typing import Any
 from uuid import UUID
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ConfigDict
 
 
 class ConversationCreate(BaseModel):
@@ -26,17 +26,23 @@ class ConversationUpdate(BaseModel):
 class ConversationResponse(BaseModel):
     """Conversation response."""
 
+    model_config = ConfigDict(
+        from_attributes=True,
+        populate_by_name=True,
+    )
+
     id: UUID
     user_id: UUID
     title: str | None
     agent_type: str | None
-    metadata: dict[str, Any]
+    metadata: dict[str, Any] = Field(
+        default_factory=dict,
+        validation_alias="meta",
+        serialization_alias="metadata",
+    )
     is_archived: bool
     created_at: datetime
     updated_at: datetime
-
-    class Config:
-        from_attributes = True
 
 
 class MessageCreate(BaseModel):
@@ -52,6 +58,11 @@ class MessageCreate(BaseModel):
 class MessageResponse(BaseModel):
     """Message response."""
 
+    model_config = ConfigDict(
+        from_attributes=True,
+        populate_by_name=True,
+    )
+
     id: UUID
     conversation_id: UUID
     user_id: UUID | None
@@ -59,10 +70,14 @@ class MessageResponse(BaseModel):
     content: str
     tool_calls: list[dict[str, Any]] | None
     tool_call_id: str | None
-    metadata: dict[str, Any]
+
+    metadata: dict[str, Any] = Field(
+        default_factory=dict,
+        validation_alias="meta",
+        serialization_alias="metadata",
+    )
+
     token_count: int | None
     model_used: str | None
     created_at: datetime
 
-    class Config:
-        from_attributes = True

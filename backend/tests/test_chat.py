@@ -1,7 +1,7 @@
 """Chat endpoint tests."""
 
 import pytest
-from httpx import AsyncClient
+from httpx import AsyncClient, ASGITransport
 from uuid import uuid4
 
 from app.main import app
@@ -13,7 +13,12 @@ async def test_chat_non_streaming():
     email = f"test_{uuid4().hex[:8]}@example.com"
     password = "securepassword123"
 
-    async with AsyncClient(app=app, base_url="http://test") as client:
+    transport = ASGITransport(app=app)
+
+    async with AsyncClient(
+        transport=transport,
+        base_url="http://test"
+    ) as client:
         # Register and login
         await client.post("/api/v1/auth/register", json={"email": email, "password": password})
         login_resp = await client.post("/api/v1/auth/login", json={"email": email, "password": password})
@@ -41,7 +46,12 @@ async def test_chat_streaming():
     email = f"test_{uuid4().hex[:8]}@example.com"
     password = "securepassword123"
 
-    async with AsyncClient(app=app, base_url="http://test") as client:
+    transport = ASGITransport(app=app)
+
+    async with AsyncClient(
+        transport=transport,
+        base_url="http://test"
+    ) as client:
         await client.post("/api/v1/auth/register", json={"email": email, "password": password})
         login_resp = await client.post("/api/v1/auth/login", json={"email": email, "password": password})
         token = login_resp.json()["access_token"]
@@ -65,7 +75,12 @@ async def test_chat_streaming():
 @pytest.mark.asyncio
 async def test_anonymous_chat():
     """Test anonymous chat endpoint."""
-    async with AsyncClient(app=app, base_url="http://test") as client:
+    transport = ASGITransport(app=app)
+
+    async with AsyncClient(
+        transport=transport,
+        base_url="http://test"
+    ) as client:
         response = await client.post(
             "/api/v1/chat/stream/anonymous",
             json={"message": "Hello, anonymous"},

@@ -6,47 +6,51 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from app.security.permissions import RolePermissions
 
 from app.core.config import settings
 from app.db.session import get_db
 from app.models.user import User, Role
-from app.schemas.auth import Token, UserLogin, UserRegister, UserResponse
+from app.schemas.auth import (
+    Token,
+    UserLogin,
+    UserRegister,
+    UserUpdate,
+    UserResponse,
+)
 from app.security.auth import create_access_token, get_current_active_user
 from app.security.password import hash_password, verify_password
 
 router = APIRouter()
 
 
-@router.post("/register", response_model=UserResponse, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "/register",
+    response_model=UserResponse,
+    status_code=status.HTTP_201_CREATED,
+)
 async def register(
     user_data: UserRegister,
     db: AsyncSession = Depends(get_db),
 ):
-    """Register a new user."""
-    # Check if email exists
-    result = await db.execute(select(User).where(User.email == user_data.email))
+    """Register a new patient account."""
+
+    result = await db.execute(
+        select(User).where(User.email == user_data.email)
+    )
+
     if result.scalar_one_or_none():
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Email already registered",
         )
 
-    # Validate role
-    try:
-        role = Role(user_data.role.lower())
-    except ValueError:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Invalid role. Must be one of: {[r.value for r in Role]}",
-        )
-
-    # Create user
     user = User(
         email=user_data.email,
         hashed_password=hash_password(user_data.password),
         full_name=user_data.full_name,
-        role=role,
-        is_verified=True,  # In production, send verification email
+        role=Role.PATIENT,
+        is_verified=True,
     )
 
     db.add(user)
@@ -108,7 +112,7 @@ async def get_current_user_info(
 
 @router.patch("/me", response_model=UserResponse)
 async def update_current_user(
-    user_update: UserRegister,  # Reuse for now, or create UserUpdate schema
+    user_update: UserUpdate,  # Reuse for now, or create UserUpdate schema
     current_user: User = Depends(get_current_active_user),
     db: AsyncSession = Depends(get_db),
 ):

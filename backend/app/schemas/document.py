@@ -4,7 +4,7 @@ from datetime import datetime
 from typing import Any
 from uuid import UUID
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ConfigDict
 
 
 class DocumentUpload(BaseModel):
@@ -17,6 +17,11 @@ class DocumentUpload(BaseModel):
 
 class DocumentResponse(BaseModel):
     """Document response."""
+
+    model_config = ConfigDict(
+        from_attributes=True,
+        populate_by_name=True,
+    )
 
     id: UUID
     uploaded_by_user_id: UUID
@@ -32,14 +37,18 @@ class DocumentResponse(BaseModel):
     page_count: int | None
     chunk_count: int
     embedded_count: int
+
     error_message: str | None
-    metadata: dict[str, Any]
+
+    metadata: dict[str, Any] = Field(
+        default_factory=dict,
+        validation_alias="meta",
+        serialization_alias="metadata",
+    )
+
     created_at: datetime
     updated_at: datetime
     completed_at: datetime | None
-
-    class Config:
-        from_attributes = True
 
 
 class DocumentStatusResponse(BaseModel):

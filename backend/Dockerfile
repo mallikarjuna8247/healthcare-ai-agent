@@ -1,6 +1,9 @@
+
 FROM python:3.12-slim
 
 WORKDIR /app
+
+ENV PYTHONPATH=/app
 
 ENV PYTHONDONTWRITEBYTECODE=1
 ENV PYTHONUNBUFFERED=1
@@ -10,7 +13,16 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir --upgrade pip \
     && pip install --no-cache-dir -r requirements.txt
 
+# Copy application code
 COPY app ./app
+
+# Copy Alembic configuration and migration scripts
+COPY alembic.ini ./alembic.ini
+COPY alembic ./alembic
+
+COPY tests ./tests
+
+COPY pytest.ini ./pytest.ini
 
 EXPOSE 8000
 

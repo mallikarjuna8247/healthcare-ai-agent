@@ -1,21 +1,36 @@
 """Embedding service for vector generation."""
 
 from functools import lru_cache
-from typing import Any
 
 from langchain_aws import BedrockEmbeddings
+from langchain_ollama import OllamaEmbeddings
 
 from app.core.config import settings
 
 
 class EmbeddingService:
-    """Service for generating embeddings using AWS Bedrock."""
+    """Service for generating embeddings using configurable providers."""
 
     def __init__(self):
-        self.embeddings = BedrockEmbeddings(
-            model_id=settings.EMBEDDING_MODEL_ID,
-            region_name=settings.AWS_REGION,
-        )
+        provider = settings.EMBEDDING_PROVIDER.lower()
+
+        if provider == "ollama":
+            self.embeddings = OllamaEmbeddings(
+                model=settings.EMBEDDING_MODEL_ID,
+                base_url=settings.OLLAMA_BASE_URL,
+            )
+
+        elif provider == "bedrock":
+            self.embeddings = BedrockEmbeddings(
+                model_id=settings.EMBEDDING_MODEL_ID,
+                region_name=settings.AWS_REGION,
+            )
+
+        else:
+            raise ValueError(
+                f"Unsupported embedding provider: {settings.EMBEDDING_PROVIDER}"
+            )
+
         self.dimensions = settings.EMBEDDING_DIMENSIONS
 
     async def embed_query(self, text: str) -> list[float]:

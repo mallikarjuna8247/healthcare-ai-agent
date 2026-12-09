@@ -3,7 +3,8 @@
 from datetime import datetime
 from uuid import UUID
 
-from pydantic import BaseModel, EmailStr, Field
+
+from pydantic import BaseModel, EmailStr, Field, ConfigDict
 
 
 class UserLogin(BaseModel):
@@ -14,12 +15,20 @@ class UserLogin(BaseModel):
 
 
 class UserRegister(BaseModel):
-    """User registration request."""
+    """Public patient registration request."""
 
     email: EmailStr = Field(..., description="User email address")
-    password: str = Field(..., min_length=8, max_length=128, description="User password")
-    full_name: str | None = Field(None, max_length=255, description="User full name")
-    role: str = Field("patient", description="User role")
+    password: str = Field(
+        ...,
+        min_length=8,
+        max_length=128,
+        description="User password",
+    )
+    full_name: str | None = Field(
+        None,
+        max_length=255,
+        description="User full name",
+    )
 
 
 class Token(BaseModel):
@@ -45,6 +54,8 @@ class TokenPayload(BaseModel):
 class UserResponse(BaseModel):
     """User response."""
 
+    model_config = ConfigDict(from_attributes=True)
+
     id: UUID
     email: EmailStr
     full_name: str | None
@@ -55,9 +66,6 @@ class UserResponse(BaseModel):
     last_login_at: datetime | None
     created_at: datetime
     updated_at: datetime
-
-    class Config:
-        from_attributes = True
 
 
 class UserUpdate(BaseModel):

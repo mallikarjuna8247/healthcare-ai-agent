@@ -4,6 +4,7 @@ import io
 import uuid
 from typing import Any
 from uuid import UUID
+from sqlalchemy import select
 
 import pypdf
 from docx import Document as DocxDocument

@@ -12,9 +12,8 @@ from sqlalchemy import (
     String,
     Text,
     func,
-    JSON,
 )
-from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy.dialects.postgresql import UUID, JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
@@ -51,7 +50,12 @@ class Conversation(Base):
         nullable=True,
         index=True,
     )
-    meta: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)
+    meta: Mapped[dict] = mapped_column(
+    "metadata",
+    JSONB,
+    default=dict,
+    nullable=False,
+    )
     is_archived: Mapped[bool] = mapped_column(default=False, nullable=False, index=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
@@ -107,9 +111,18 @@ class Message(Base):
         nullable=False,
     )
     content: Mapped[str] = mapped_column(Text, nullable=False)
-    tool_calls: Mapped[list[dict] | None] = mapped_column(JSON, default=None, nullable=True)
+    tool_calls: Mapped[list[dict] | None] = mapped_column(
+        JSONB,
+        default=None,
+        nullable=True,
+    )
     tool_call_id: Mapped[str | None] = mapped_column(String(100), nullable=True)
-    meta: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)
+    meta: Mapped[dict] = mapped_column(
+        "metadata",
+        JSONB,
+        default=dict,
+        nullable=False,
+    )
     token_count: Mapped[int | None] = mapped_column(nullable=True)
     model_used: Mapped[str | None] = mapped_column(String(100), nullable=True)
     created_at: Mapped[datetime] = mapped_column(

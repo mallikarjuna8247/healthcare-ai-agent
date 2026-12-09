@@ -1,7 +1,7 @@
 """Authentication tests."""
 
 import pytest
-from httpx import AsyncClient
+from httpx import AsyncClient, ASGITransport
 from uuid import uuid4
 
 from app.main import app
@@ -10,7 +10,12 @@ from app.main import app
 @pytest.mark.asyncio
 async def test_register_user():
     """Test user registration."""
-    async with AsyncClient(app=app, base_url="http://test") as client:
+    transport = ASGITransport(app=app)
+
+    async with AsyncClient(
+        transport=transport,
+        base_url="http://test"
+    ) as client:
         response = await client.post(
             "/api/v1/auth/register",
             json={
@@ -33,7 +38,12 @@ async def test_login_user():
     email = f"test_{uuid4().hex[:8]}@example.com"
     password = "securepassword123"
 
-    async with AsyncClient(app=app, base_url="http://test") as client:
+    transport = ASGITransport(app=app)
+
+    async with AsyncClient(
+        transport=transport,
+        base_url="http://test"
+    ) as client:
         # Register first
         await client.post(
             "/api/v1/auth/register",
@@ -55,9 +65,14 @@ async def test_login_user():
 @pytest.mark.asyncio
 async def test_invalid_login():
     """Test login with invalid credentials."""
-    async with AsyncClient(app=app, base_url="http://test") as client:
+    transport = ASGITransport(app=app)
+
+    async with AsyncClient(
+        transport=transport,
+        base_url="http://test"
+    ) as client:
         response = await client.post(
             "/api/v1/auth/login",
-            json={"email": "nonexistent@example.com", "password": "wrong"},
+            json={"email": "nonexistent@example.com", "password": "wrongpassword"},
         )
     assert response.status_code == 401
