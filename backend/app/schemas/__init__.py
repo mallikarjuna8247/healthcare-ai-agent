@@ -25,6 +25,11 @@ from app.schemas.document import (
     DocumentUpload,
     DocumentStatusResponse,
 )
+from app.schemas.medication import (
+    MedicationCreate,
+    MedicationUpdate,
+    MedicationResponse,
+)
 from app.schemas.system import SystemInfo, HealthCheck
 
 __all__ = [
@@ -52,4 +57,8 @@ __all__ = [
     # System
     "SystemInfo",
     "HealthCheck",
+    # Medication
+    "MedicationCreate",
+    "MedicationUpdate",
+    "MedicationResponse",
 ]

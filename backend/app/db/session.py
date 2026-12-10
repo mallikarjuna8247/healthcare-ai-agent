@@ -12,7 +12,7 @@ from app.core.config import settings
 from app.db.base import Base
 
 # Import models to register them with Base.metadata
-from app.models import User, Organization, Conversation, Message, Document, DocumentChunk, AuditLog  # noqa: F401
+from app.models import User, Organization, Conversation, Message, Document, DocumentChunk, AuditLog, Medication  # noqa: F401
 
 engine = create_async_engine(
     settings.DATABASE_URL,

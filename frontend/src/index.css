@@ -144,3 +144,23 @@
     animation: fadeIn 0.3s ease-out, slideUp 0.3s ease-out;
   }
 }
+
+.form-input {
+  width: 100%;
+  border: 1px solid rgb(51 65 85);
+  border-radius: 0.5rem;
+  background: rgb(15 23 42);
+  padding: 0.75rem;
+  color: white;
+  outline: none;
+}
+
+.form-input:focus {
+  border-color: rgb(14 165 233);
+  box-shadow: 0 0 0 2px rgb(14 165 233 / 15%);
+}
+
+.form-input option {
+  background: rgb(15 23 42);
+  color: white;
+}

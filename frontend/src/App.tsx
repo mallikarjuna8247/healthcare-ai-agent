@@ -1,14 +1,25 @@
+
 import { Routes, Route, Navigate } from 'react-router-dom';
 import { useAuth } from './contexts/AuthContext';
+
 import { LoginPage } from './pages/LoginPage';
 import { PatientDashboard } from './pages/PatientDashboard';
 import { DoctorDashboard } from './pages/DoctorDashboard';
 import { AdminDashboard } from './pages/AdminDashboard';
 import { ChatPage } from './pages/ChatPage';
+import { MedicationsPage } from './pages/MedicationsPage';
+
 import { Layout } from './components/Layout';
 import { LoadingSpinner } from './components/ui/LoadingSpinner';
 
-function ProtectedRoute({ children, allowedRoles }: { children: React.ReactNode; allowedRoles?: string[] }) {
+
+function ProtectedRoute({
+  children,
+  allowedRoles,
+}: {
+  children: React.ReactNode;
+  allowedRoles?: string[];
+}) {
   const { user, isLoading, isAuthenticated } = useAuth();
 
   if (isLoading) {
@@ -30,6 +41,7 @@ function ProtectedRoute({ children, allowedRoles }: { children: React.ReactNode;
   return <>{children}</>;
 }
 
+
 function PublicRoute({ children }: { children: React.ReactNode }) {
   const { isAuthenticated, isLoading } = useAuth();
 
@@ -48,10 +60,21 @@ function PublicRoute({ children }: { children: React.ReactNode }) {
   return <>{children}</>;
 }
 
+
 function AppRoutes() {
   return (
     <Routes>
-      <Route path="/login" element={<PublicRoute><LoginPage /></PublicRoute>} />
+      {/* Public Routes */}
+      <Route
+        path="/login"
+        element={
+          <PublicRoute>
+            <LoginPage />
+          </PublicRoute>
+        }
+      />
+
+      {/* Protected Application Layout */}
       <Route
         path="/"
         element={
@@ -61,6 +84,8 @@ function AppRoutes() {
         }
       >
         <Route index element={<Navigate to="/dashboard" replace />} />
+
+        {/* Patient Dashboard */}
         <Route
           path="dashboard"
           element={
@@ -69,6 +94,18 @@ function AppRoutes() {
             </ProtectedRoute>
           }
         />
+
+        {/* Patient Medications */}
+        <Route
+          path="medications"
+          element={
+            <ProtectedRoute allowedRoles={['patient']}>
+              <MedicationsPage />
+            </ProtectedRoute>
+          }
+        />
+
+        {/* Doctor Dashboard */}
         <Route
           path="doctor"
           element={
@@ -77,6 +114,8 @@ function AppRoutes() {
             </ProtectedRoute>
           }
         />
+
+        {/* Admin Dashboard */}
         <Route
           path="admin"
           element={
@@ -85,12 +124,17 @@ function AppRoutes() {
             </ProtectedRoute>
           }
         />
+
+        {/* AI Health Agent */}
         <Route path="chat/:conversationId?" element={<ChatPage />} />
       </Route>
+
+      {/* Fallback Route */}
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   );
 }
+
 
 export default function App() {
   return <AppRoutes />;

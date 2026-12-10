@@ -18,6 +18,42 @@ import type {
 
 const API_BASE = '/api/v1';
 
+export type MedicationStatus =
+  | 'active'
+  | 'on_hold'
+  | 'discontinued'
+  | 'completed';
+
+export interface Medication {
+  id: string;
+  patient_id: string;
+  organization_id: string | null;
+  prescribed_by_user_id: string | null;
+  name: string;
+  dosage: string;
+  route: string | null;
+  frequency: string;
+  instructions: string | null;
+  start_date: string;
+  end_date: string | null;
+  status: MedicationStatus;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface MedicationCreate {
+  name: string;
+  dosage: string;
+  route?: string | null;
+  frequency: string;
+  instructions?: string | null;
+  start_date: string;
+  end_date?: string | null;
+  status?: MedicationStatus;
+}
+
+export type MedicationUpdate = Partial<MedicationCreate>;
+
 class ApiClient {
   private token: string | null = null;
   private tokenExpiry: number = 0;
@@ -324,6 +360,59 @@ class ApiClient {
     } finally {
       reader.releaseLock();
     }
+  }
+
+    // Medications
+
+  async listMedications(params?: {
+    skip?: number;
+    limit?: number;
+    status?: MedicationStatus;
+  }): Promise<Medication[]> {
+    const searchParams = new URLSearchParams();
+
+    if (params?.skip !== undefined) {
+      searchParams.set('skip', params.skip.toString());
+    }
+
+    if (params?.limit !== undefined) {
+      searchParams.set('limit', params.limit.toString());
+    }
+
+    if (params?.status) {
+      searchParams.set('status', params.status);
+    }
+
+    const query = searchParams.toString()
+      ? `?${searchParams.toString()}`
+      : '';
+
+    return this.request<Medication[]>(`/medications${query}`);
+  }
+
+  async createMedication(
+    data: MedicationCreate
+  ): Promise<Medication> {
+    return this.request<Medication>('/medications', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    });
+  }
+
+  async updateMedication(
+    id: string,
+    data: MedicationUpdate
+  ): Promise<Medication> {
+    return this.request<Medication>(`/medications/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(data),
+    });
+  }
+
+  async deleteMedication(id: string): Promise<void> {
+    return this.request<void>(`/medications/${id}`, {
+      method: 'DELETE',
+    });
   }
 
   // Documents

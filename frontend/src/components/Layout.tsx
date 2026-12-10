@@ -25,7 +25,7 @@ import {
 const navigation = [
   { name: 'Dashboard', href: '/dashboard', icon: LayoutDashboard, roles: ['patient'] },
   { name: 'AI Health Agent', href: '/chat', icon: Bot, roles: ['patient'] },
-  { name: 'Medications', href: '/dashboard#medications', icon: Pill, roles: ['patient'] },
+  { name: 'Medications', href: '/medications', icon: Pill, roles: ['patient'] },
   { name: 'Appointments', href: '/dashboard#appointments', icon: Calendar, roles: ['patient'] },
   { name: 'Health Records', href: '/dashboard#records', icon: FileText, roles: ['patient'] },
   { name: 'Clinical Dashboard', href: '/doctor', icon: Stethoscope, roles: ['doctor', 'system_admin'] },
