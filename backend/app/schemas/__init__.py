@@ -1,4 +1,4 @@
-"""Pydantic schemas for API requests and responses."""
+﻿"""Pydantic schemas for API requests and responses."""
 
 from app.schemas.auth import (
     Token,
@@ -29,6 +29,11 @@ from app.schemas.medication import (
     MedicationCreate,
     MedicationUpdate,
     MedicationResponse,
+)
+from app.schemas.appointment import (
+    AppointmentCreate,
+    AppointmentUpdate,
+    AppointmentResponse,
 )
 from app.schemas.system import SystemInfo, HealthCheck
 
@@ -61,4 +66,8 @@ __all__ = [
     "MedicationCreate",
     "MedicationUpdate",
     "MedicationResponse",
+    # Appointment
+    "AppointmentCreate",
+    "AppointmentUpdate",
+    "AppointmentResponse",
 ]

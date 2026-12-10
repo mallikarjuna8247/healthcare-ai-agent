@@ -2,7 +2,15 @@
 
 from fastapi import APIRouter
 
-from app.api.v1.routes import auth, chat, conversations, documents, system,medications
+from app.api.v1.routes import (
+    appointments,
+    auth,
+    chat,
+    conversations,
+    documents,
+    medications,
+    system,
+)
 
 api_router = APIRouter()
 
@@ -15,4 +23,10 @@ api_router.include_router(
     medications.router,
     prefix="/medications",
     tags=["medications"],
+)
+
+api_router.include_router(
+    appointments.router,
+    prefix="/appointments",
+    tags=["appointments"],
 )

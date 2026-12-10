@@ -5,6 +5,7 @@ from app.models.conversation import Conversation, Message, MessageRole
 from app.models.document import Document, DocumentStatus, DocumentChunk
 from app.models.audit import AuditLog
 from app.models.medication import Medication, MedicationStatus
+from app.models.appointment import Appointment, AppointmentStatus
 
 __all__ = [
     "User",
@@ -19,4 +20,6 @@ __all__ = [
     "AuditLog",
     "Medication",
     "MedicationStatus",
+    "Appointment",
+    "AppointmentStatus",
 ]

@@ -9,6 +9,7 @@ from sqlalchemy import pool
 from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import async_engine_from_config
 
+
 # Load .env file from PROJECT ROOT (parent of backend/)
 project_root = Path(__file__).resolve().parents[2]
 from dotenv import load_dotenv
@@ -20,7 +21,17 @@ sys.path.append(str(backend_dir))
 
 from app.core.config import settings
 from app.db.base import Base
-from app.models import User, Organization, Conversation, Message, Document, DocumentChunk, AuditLog
+from app.models import (
+    User,
+    Organization,
+    Conversation,
+    Message,
+    Document,
+    DocumentChunk,
+    AuditLog,
+    Medication,
+    Appointment,
+)
 
 # this is the Alembic Config object
 config = context.config
