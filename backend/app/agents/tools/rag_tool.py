@@ -6,8 +6,9 @@ from uuid import UUID
 
 from langchain_core.tools import BaseTool, tool
 from pydantic import BaseModel, Field
-from sqlalchemy import select, text
+from sqlalchemy import bindparam, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
+from pgvector.sqlalchemy import Vector
 
 from app.db.session import AsyncSessionLocal
 from app.models.document import DocumentChunk
@@ -17,11 +18,43 @@ from app.services.embedding import get_embedding_service
 class RAGRetrieveInput(BaseModel):
     """Input for RAG retrieval."""
 
-    query: str = Field(..., description="Search query for medical knowledge retrieval")
-    k: int = Field(5, description="Number of documents to retrieve", ge=1, le=20)
-    document_type: str | None = Field(None, description="Filter by document type")
-    specialty: str | None = Field(None, description="Filter by medical specialty")
-    organization_id: UUID | None = Field(None, description="Filter by organization")
+    query: str = Field(
+        ...,
+        description="The user's question or topic to search for in the knowledge base."
+    )
+
+    k: int = Field(
+        5,
+        description="Maximum number of relevant document chunks to retrieve.",
+        ge=1,
+        le=20
+    )
+
+    document_type: str | None = Field(
+        None,
+        description=(
+            "Optional metadata filter. Only provide this when the user explicitly "
+            "requests a specific document type or the document type is established "
+            "by trusted application context. Otherwise leave it null."
+        )
+    )
+
+    specialty: str | None = Field(
+        None,
+        description=(
+            "Optional medical specialty filter. Only provide this when the user "
+            "explicitly requests a specialty or it is established by trusted "
+            "application context. Otherwise leave it null."
+        )
+    )
+
+    organization_id: UUID | None = Field(
+        None,
+        description=(
+            "Organization scope supplied by trusted application context. "
+            "Never invent or infer this value."
+        )
+    )
 
 
 class RAGRetrieveTool(BaseTool):
@@ -98,14 +131,18 @@ async def rag_retrieve(
         FROM document_chunks dc
         JOIN documents d ON dc.document_id = d.id
         WHERE dc.embedding IS NOT NULL
-        AND d.status = 'completed'
+        AND UPPER(d.status) = 'COMPLETED'
         AND {filter_sql}
         ORDER BY dc.embedding <=> :query_embedding
         LIMIT :k
     """
 
+    query_stmt = text(sql).bindparams(
+        bindparam("query_embedding", type_=Vector(1024))
+    )
+
     async with AsyncSessionLocal() as session:
-        result = await session.execute(text(sql), params)
+        result = await session.execute(query_stmt, params)
         rows = result.fetchall()
 
     documents = []
@@ -139,15 +176,13 @@ async def retrieve_medical_knowledge(
     specialty: str | None = None,
 ) -> str:
     """
-    Retrieve relevant medical knowledge from the healthcare knowledge base.
+    Search the healthcare knowledge base for relevant information.
 
-    Args:
-        query: Search query for medical knowledge retrieval
-        k: Number of documents to retrieve (default 5, max 20)
-        document_type: Filter by document type (e.g., 'guideline', 'research', 'patient_education')
-        specialty: Filter by medical specialty (e.g., 'cardiology', 'oncology', 'primary_care')
+    Always search using the user's question.
+    Leave document_type and specialty unset unless explicitly requested
+    or established by trusted application context.
+    Do not invent metadata filters.
 
-    Returns:
-        JSON string with retrieved documents, citations, and similarity scores
+    Returns matching document chunks with source metadata and similarity scores.
     """
     return await rag_retrieve(query, k, document_type, specialty, None)

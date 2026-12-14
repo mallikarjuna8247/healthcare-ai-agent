@@ -86,6 +86,7 @@ class User(Base):
 
     
     # Relationships
+        # Relationships
     organization: Mapped["Organization"] = relationship(
         back_populates="users",
         lazy="selectin",
@@ -106,33 +107,6 @@ class User(Base):
         back_populates="user",
         lazy="selectin",
     )
-    # Relationships
-    
-    organization: Mapped["Organization"] = relationship(
-        back_populates="users",
-        lazy="selectin",
-    )
-
-    conversations: Mapped[list["Conversation"]] = relationship(
-        back_populates="user",
-        lazy="selectin",
-    )
-
-    messages: Mapped[list["Message"]] = relationship(
-        back_populates="user",
-        lazy="selectin",
-    )
-
-    documents: Mapped[list["Document"]] = relationship(
-        back_populates="uploaded_by_user",
-        lazy="selectin",
-    )
-
-    audit_logs: Mapped[list["AuditLog"]] = relationship(
-        back_populates="user",
-        lazy="selectin",
-    )
-
     medications: Mapped[list["Medication"]] = relationship(
         back_populates="patient",
         foreign_keys="Medication.patient_id",

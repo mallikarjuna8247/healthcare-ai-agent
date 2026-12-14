@@ -8,6 +8,7 @@ import { DoctorDashboard } from './pages/DoctorDashboard';
 import { AdminDashboard } from './pages/AdminDashboard';
 import { ChatPage } from './pages/ChatPage';
 import { MedicationsPage } from './pages/MedicationsPage';
+import { AppointmentsPage } from './pages/AppointmentsPage';
 
 import { Layout } from './components/Layout';
 import { LoadingSpinner } from './components/ui/LoadingSpinner';
@@ -101,6 +102,16 @@ function AppRoutes() {
           element={
             <ProtectedRoute allowedRoles={['patient']}>
               <MedicationsPage />
+            </ProtectedRoute>
+          }
+        />
+
+        {/* Patient Appointments */}
+        <Route
+          path="appointments"
+          element={
+            <ProtectedRoute allowedRoles={['patient']}>
+              <AppointmentsPage />
             </ProtectedRoute>
           }
         />

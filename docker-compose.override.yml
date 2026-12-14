@@ -131,7 +131,6 @@ services:
       - app.tasks.celery_app
       - worker
       - --loglevel=info
-      - --concurrency=4
     environment:
       - DATABASE_URL=postgresql+asyncpg://healthcare_user:healthcare_dev_password@db:5432/healthcare_db
       - CELERY_BROKER_URL=redis://redis:6379/0
@@ -147,8 +146,6 @@ services:
       db:
         condition: service_healthy
       redis:
-        condition: service_healthy
-      localstack:
         condition: service_healthy
     env_file:
       - .env
@@ -167,10 +164,13 @@ services:
       - beat
       - --loglevel=info
       - --scheduler=celery.beat.PersistentScheduler
+      - --schedule=/app/celerybeat-schedule/celerybeat.db
     environment:
       - DATABASE_URL=postgresql+asyncpg://healthcare_user:healthcare_dev_password@db:5432/healthcare_db
       - CELERY_BROKER_URL=redis://redis:6379/0
       - CELERY_RESULT_BACKEND=redis://redis:6379/0
+    env_file:
+      - .env
     volumes:
       - ./backend/app:/app/app
       - celery_beat_data:/app/celerybeat-schedule

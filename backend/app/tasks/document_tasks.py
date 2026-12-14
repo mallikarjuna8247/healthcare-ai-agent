@@ -1,40 +1,123 @@
 """Celery tasks for document processing."""
-
-import base64
+import asyncio
+import os
 from uuid import UUID
+from pathlib import Path
 
 from celery import shared_task
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from celery.signals import worker_process_shutdown
 
 from app.db.session import AsyncSessionLocal
 from app.models.document import Document, DocumentStatus
 from app.services.document_processor import DocumentProcessor
 
+# Maintain one event loop per Celery worker process.
+# The loop is created lazily, after the worker forks.
+_worker_loop = None
+_worker_loop_pid = None
 
-@shared_task(bind=True, max_retries=3, default_retry_delay=60)
-def process_document_task(self, document_id: str, file_content_b64: str, content_type: str):
-    """Process a document: extract, chunk, embed, store."""
-    import asyncio
 
-    async def _process():
-        document_uuid = UUID(document_id)
-        file_content = base64.b64decode(file_content_b64)
+def run_async(coro):
+    """Execute an async coroutine on the worker's persistent event loop."""
+    global _worker_loop, _worker_loop_pid
 
-        processor = DocumentProcessor()
-        return await processor.process_document(
-            document_id=document_uuid,
-            file_content=file_content,
-            content_type=content_type,
-        )
+    current_pid = os.getpid()
+
+    if (
+        _worker_loop is None
+        or _worker_loop.is_closed()
+        or _worker_loop_pid != current_pid
+    ):
+        _worker_loop = asyncio.new_event_loop()
+        _worker_loop_pid = current_pid
+
+    asyncio.set_event_loop(_worker_loop)
+    return _worker_loop.run_until_complete(coro)
+
+async def _shutdown_async_resources():
+    """Close async resources before the worker event loop shuts down."""
+    from app.db.session import engine
+    from app.services.embedding import get_embedding_service
 
     try:
-        return asyncio.run(_process())
-    except Exception as exc:
-        # Update document status to failed
-        asyncio.run(_mark_failed(document_id, str(exc)))
-        raise self.retry(exc=exc)
+        if get_embedding_service.cache_info().currsize:
+            embedding_service = get_embedding_service()
+            async_client = getattr(
+                embedding_service.embeddings,
+                "_async_client",
+                None,
+            )
 
+            if async_client is not None:
+                await async_client.close()
+    finally:
+        get_embedding_service.cache_clear()
+        await engine.dispose()
+
+
+@worker_process_shutdown.connect
+def close_worker_resources(**kwargs):
+    """Clean up async resources when a Celery worker child exits."""
+    global _worker_loop, _worker_loop_pid
+
+    if _worker_loop is None or _worker_loop.is_closed():
+        return
+
+    loop = _worker_loop
+
+    try:
+        run_async(_shutdown_async_resources())
+    except Exception:
+        import logging
+        logging.getLogger(__name__).exception(
+            "Failed to clean up Celery worker resources"
+        )
+    finally:
+        loop.close()
+        _worker_loop = None
+        _worker_loop_pid = None
+        asyncio.set_event_loop(None)
+
+
+@shared_task(bind=True, max_retries=3, default_retry_delay=60)
+def process_document_task(self, document_id: str, storage_path: str, content_type: str):
+    """Process a document from shared storage: extract, chunk, embed, store."""
+
+    async def _process():
+        try:
+            document_uuid = UUID(document_id)
+
+            upload_root = Path("/app/uploads").resolve()
+            file_path = Path(storage_path).resolve()
+
+            # Prevent reading files outside the shared upload directory.
+            if not file_path.is_relative_to(upload_root):
+                raise ValueError("Invalid document storage path")
+
+            if not file_path.is_file():
+                raise FileNotFoundError(
+                    f"Document file not found: {file_path}"
+                )
+
+            file_content = file_path.read_bytes()
+
+            processor = DocumentProcessor()
+            return await processor.process_document(
+                document_id=document_uuid,
+                file_content=file_content,
+                content_type=content_type,
+            )
+
+        except Exception as exc:
+            await _mark_failed(document_id, str(exc))
+            raise
+
+    try:
+        return run_async(_process())
+    except Exception as exc:
+        raise self.retry(exc=exc)
 
 async def _mark_failed(document_id: str, error: str):
     """Mark document as failed."""
@@ -52,7 +135,6 @@ async def _mark_failed(document_id: str, error: str):
 @shared_task
 def cleanup_old_documents(days: int = 90):
     """Clean up old failed/processing documents."""
-    import asyncio
     from datetime import datetime, timedelta, timezone
 
     async def _cleanup():
@@ -73,42 +155,65 @@ def cleanup_old_documents(days: int = 90):
             await session.commit()
             return len(documents)
 
-    return asyncio.run(_cleanup())
+    return run_async(_cleanup())
 
 
 @shared_task
 def retry_failed_documents():
     """Retry processing failed documents."""
-    import asyncio
 
     async def _retry():
+        upload_root = Path("/app/uploads").resolve()
+        tasks_to_enqueue = []
+
         async with AsyncSessionLocal() as session:
             result = await session.execute(
-                select(Document).where(Document.status == DocumentStatus.FAILED)
+                select(Document).where(
+                    Document.status == DocumentStatus.FAILED
+                )
             )
             documents = result.scalars().all()
 
-            retried = 0
             for doc in documents:
-                # Reset status to uploaded for retry
+                file_path = Path(doc.storage_path).resolve()
+
+                # Validate that the file is inside the upload directory.
+                if not file_path.is_relative_to(upload_root):
+                    continue
+
+                # Do not retry if the original file is missing.
+                if not file_path.is_file():
+                    continue
+
                 doc.status = DocumentStatus.UPLOADED
                 doc.error_message = None
-                await session.commit()
 
-                # Re-queue processing task
-                # Note: In production, you'd need the original file content
-                # This is a placeholder - implement file retrieval from S3
-                retried += 1
+                tasks_to_enqueue.append(
+                    (
+                        str(doc.id),
+                        doc.storage_path,
+                        doc.content_type,
+                    )
+                )
 
-            return retried
+            await session.commit()
 
-    return asyncio.run(_retry())
+        # Enqueue only after the database transaction succeeds.
+        for document_id, storage_path, content_type in tasks_to_enqueue:
+            process_document_task.delay(
+                document_id,
+                storage_path,
+                content_type,
+            )
+
+        return len(tasks_to_enqueue)
+
+    return run_async(_retry())
 
 
 @shared_task(bind=True)
 def batch_ingest_documents(self, file_paths: list[str], user_id: str, organization_id: str | None = None):
-    """Batch ingest multiple documents."""
-    import asyncio
+
 
     async def _batch_ingest():
         from app.services.document_processor import process_document_background
@@ -136,4 +241,4 @@ def batch_ingest_documents(self, file_paths: list[str], user_id: str, organizati
 
         return results
 
-    return asyncio.run(_batch_ingest())
+    return run_async(_batch_ingest())

@@ -44,6 +44,7 @@ services:
 
     volumes:
       - ./backend/app:/app/app
+      - ./backend/tests:/app/tests
       - type: bind
         source: ${USERPROFILE}/.aws
         target: /root/.aws

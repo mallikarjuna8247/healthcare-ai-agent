@@ -132,6 +132,7 @@ class DocumentProcessor:
             try:
                 # Update status to processing
                 document.status = DocumentStatus.PROCESSING
+                document.error_message = None
                 await session.commit()
 
                 # Extract text

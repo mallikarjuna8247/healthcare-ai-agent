@@ -3,8 +3,13 @@
 from typing import Any
 from uuid import UUID
 
-from langchain_aws import ChatBedrock
-from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
+from app.services.llm_provider import create_chat_model
+from langchain_core.messages import (
+    AIMessage,
+    HumanMessage,
+    SystemMessage,
+    ToolMessage,
+)
 from langchain_core.runnables import RunnableConfig
 from langgraph.graph import StateGraph, END
 from langgraph.prebuilt import ToolNode
@@ -44,15 +49,10 @@ class PatientAssistantAgent:
         self.tool_node = ToolNode(self.tools)
         self.graph = self._build_graph()
 
-    def _create_llm(self) -> ChatBedrock:
-        """Create Bedrock LLM instance."""
-        return ChatBedrock(
-            model_id=settings.LLM_MODEL_ID or "anthropic.claude-3-5-sonnet-20241022-v2:0",
-            model_kwargs={
-                "temperature": self.config.temperature,
-                "max_tokens": self.config.max_tokens,
-            },
-            region_name=settings.AWS_REGION,
+    def _create_llm(self):
+        return create_chat_model(
+            temperature=self.config.temperature,
+            max_tokens=self.config.max_tokens,
             streaming=self.config.enable_streaming,
         )
 
@@ -88,15 +88,15 @@ class PatientAssistantAgent:
 
     def _should_continue(self, state: AgentState) -> str:
         """Determine if agent should use tools or finish."""
-        last_message = state["messages"][-1]
 
-        # Check if the last message has tool calls
-        if hasattr(last_message, "tool_calls") and last_message.tool_calls:
-            return "tools"
-
-        # Check iteration limit
+        # Enforce iteration limit before executing more tools.
         if state.iteration_count >= state.max_iterations:
             return "format"
+
+        last_message = state["messages"][-1]
+
+        if isinstance(last_message, AIMessage) and last_message.tool_calls:
+            return "tools"
 
         return "format"
 
@@ -122,16 +122,27 @@ class PatientAssistantAgent:
 
     async def _format_response(self, state: AgentState) -> dict[str, Any]:
         """Format final response with citations."""
+
+        import json
+
         last_message = state["messages"][-1]
 
-        # Extract citations from tool results
         citations = []
-        for tool_result in state.tool_results:
+        tool_call_count = 0
+
+        # ToolNode stores execution results as ToolMessage objects.
+        for message in state["messages"]:
+            if not isinstance(message, ToolMessage):
+                continue
+
+            tool_call_count += 1
+
             try:
-                result_data = tool_result.get("result", "{}")
+                result_data = message.content
+
                 if isinstance(result_data, str):
-                    import json
                     result_data = json.loads(result_data)
+
                 for doc in result_data.get("results", []):
                     citations.append({
                         "source": doc.get("filename", "Unknown"),
@@ -140,24 +151,34 @@ class PatientAssistantAgent:
                         "similarity_score": doc.get("similarity_score"),
                         "specialty": doc.get("specialty"),
                     })
-            except Exception:
-                pass
 
-        # Deduplicate citations
+            except (json.JSONDecodeError, TypeError, AttributeError):
+                continue
+
+        # Deduplicate citations.
         seen = set()
         unique_citations = []
-        for c in citations:
-            key = (c.get("document_id"), c.get("chunk_id"))
+
+        for citation in citations:
+            key = (
+                citation.get("document_id"),
+                citation.get("chunk_id"),
+            )
+
             if key not in seen:
                 seen.add(key)
-                unique_citations.append(c)
+                unique_citations.append(citation)
 
         return {
-            "final_answer": last_message.content if hasattr(last_message, "content") else str(last_message),
-            "citations": unique_citations[:5],  # Limit to top 5
+            "final_answer": (
+                last_message.content
+                if hasattr(last_message, "content")
+                else str(last_message)
+            ),
+            "citations": unique_citations[:5],
             "metadata": {
                 "iterations": state.iteration_count,
-                "tool_calls": len(state.tool_results),
+                "tool_calls": tool_call_count,
             },
         }
 
@@ -195,7 +216,8 @@ class PatientAssistantAgent:
         organization_id: UUID | None = None,
         user_role: str = "patient",
     ):
-        """Stream agent responses."""
+        """Stream agent responses without executing the graph twice."""
+
         initial_state = AgentState(
             messages=[HumanMessage(content=message)],
             user_id=user_id,
@@ -206,33 +228,50 @@ class PatientAssistantAgent:
             max_iterations=self.config.max_iterations,
         )
 
-        async for chunk in self.graph.astream(initial_state, stream_mode="values"):
-            # Yield formatted messages for streaming
-            last_msg = chunk["messages"][-1]
-            if hasattr(last_msg, "content") and last_msg.content:
-                yield AgentMessage(
-                    type="text",
-                    content=last_msg.content,
-                    metadata={"node": list(chunk.keys())[0] if chunk else "unknown"},
-                )
+        final_state = None
+        processed_message_ids = set()
 
-            # Yield tool calls
-            if hasattr(last_msg, "tool_calls") and last_msg.tool_calls:
-                for tc in last_msg.tool_calls:
+        async for chunk in self.graph.astream(
+            initial_state,
+            stream_mode="values",
+        ):
+            final_state = chunk
+
+            last_msg = chunk["messages"][-1]
+
+            message_id = getattr(last_msg, "id", None)
+
+            if message_id and message_id in processed_message_ids:
+                continue
+
+            if message_id:
+                processed_message_ids.add(message_id)
+
+            if isinstance(last_msg, AIMessage):
+                if last_msg.tool_calls:
+                    for tool_call in last_msg.tool_calls:
+                        yield AgentMessage(
+                            type="tool_call",
+                            tool_name=tool_call["name"],
+                            tool_args=tool_call["args"],
+                        )
+
+                elif last_msg.content:
                     yield AgentMessage(
-                        type="tool_call",
-                        tool_name=tc["name"],
-                        tool_args=tc["args"],
+                        type="text",
+                        content=last_msg.content,
                     )
 
-        # Final formatted response
-        final_state = await self.graph.ainvoke(initial_state)
+        if final_state is None:
+            raise RuntimeError("Agent graph completed without producing a state.")
+
         yield AgentMessage(
             type="done",
             content=final_state.get("final_answer", ""),
             metadata={
                 "citations": final_state.get("citations", []),
                 "iterations": final_state.get("metadata", {}).get("iterations", 0),
+                "tool_calls": final_state.get("metadata", {}).get("tool_calls", 0),
             },
         )
 

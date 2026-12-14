@@ -9,6 +9,7 @@ alembic==1.17.2
 pgvector==0.4.1
 boto3==1.42.20
 langgraph==1.0.5
+langgraph-prebuilt==1.0.5
 langchain-aws==1.2.0
 # langchain-core version will be resolved by pip (compat with langgraph 1.0.5 and langchain-aws 1.2.0)
 python-multipart==0.0.20
@@ -23,3 +24,5 @@ bcrypt==4.0.1
 langchain-ollama
 pypdf>=5.0.0
 python-docx>=1.1.0
+celery[redis]>=5.4,<6
+

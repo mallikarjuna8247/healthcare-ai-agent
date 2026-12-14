@@ -113,7 +113,6 @@ export interface Document {
   original_filename: string;
   content_type: string;
   file_size: number;
-  storage_path: string;
   status: DocumentStatus;
   document_type: string | null;
   specialty: string | null;
@@ -128,7 +127,13 @@ export interface Document {
   completed_at: string | null;
 }
 
-export type DocumentStatus = 'uploaded' | 'processing' | 'chunked' | 'embedded' | 'completed' | 'failed';
+export type DocumentStatus =
+  | 'uploaded'
+  | 'processing'
+  | 'chunked'
+  | 'embedded'
+  | 'completed'
+  | 'failed';
 
 export interface HealthCheck {
   status: 'ok' | 'error';
@@ -150,10 +155,13 @@ export interface SystemInfo {
   embedding_dimensions: number;
 }
 
-export interface UploadUrlResponse {
-  upload_url: string;
-  document_id: string;
-  fields?: Record<string, string>;
+export interface DocumentStatusResponse {
+  id: string;
+  status: DocumentStatus;
+  chunk_count: number;
+  embedded_count: number;
+  error_message: string | null;
+  progress: number;
 }
 
 export interface PaginatedResponse<T> {

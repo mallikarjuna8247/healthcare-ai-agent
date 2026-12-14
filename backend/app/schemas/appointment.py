@@ -33,11 +33,24 @@ class AppointmentUpdate(BaseModel):
 
     @model_validator(mode="after")
     def validate_appointment_date(self):
+        # These fields may be omitted, but cannot explicitly be null.
+        required_fields = (
+            "appointment_date",
+            "appointment_time",
+            "reason",
+        )
+
+        for field in required_fields:
+            if field in self.model_fields_set and getattr(self, field) is None:
+                raise ValueError(f"{field} cannot be null")
+
+        # Appointment dates cannot be in the past.
         if (
             self.appointment_date is not None
             and self.appointment_date < date.today()
         ):
             raise ValueError("Appointment date cannot be in the past")
+
         return self
 
 

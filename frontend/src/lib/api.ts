@@ -12,8 +12,7 @@ import type {
   HealthCheck,
   ReadinessCheck,
   SystemInfo,
-  UploadUrlResponse,
-  PaginatedResponse,
+  DocumentStatusResponse,
 } from '../types';
 
 const API_BASE = '/api/v1';
@@ -54,6 +53,42 @@ export interface MedicationCreate {
 
 export type MedicationUpdate = Partial<MedicationCreate>;
 
+// Appointments
+
+export type AppointmentStatus =
+  | 'pending'
+  | 'confirmed'
+  | 'completed'
+  | 'cancelled';
+
+export interface Appointment {
+  id: string;
+  patient_id: string;
+  organization_id: string | null;
+  doctor_id: string | null;
+  appointment_date: string;
+  appointment_time: string;
+  reason: string;
+  notes: string | null;
+  status: AppointmentStatus;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface AppointmentCreate {
+  appointment_date: string;
+  appointment_time: string;
+  reason: string;
+  notes?: string | null;
+}
+
+export interface AppointmentUpdate {
+  appointment_date?: string;
+  appointment_time?: string;
+  reason?: string;
+  notes?: string | null;
+}
+
 class ApiClient {
   private token: string | null = null;
   private tokenExpiry: number = 0;
@@ -93,43 +128,51 @@ class ApiClient {
     return !!this.token && Date.now() < this.tokenExpiry;
   }
 
-  private async request<T>(
-    endpoint: string,
-    options: RequestInit = {}
-  ): Promise<T> {
-    const headers: HeadersInit = {
-      'Content-Type': 'application/json',
-      ...options.headers,
-    };
+  
+private async request<T>(
+  endpoint: string,
+  options: RequestInit = {}
+): Promise<T> {
+  const headers = new Headers(options.headers);
 
-    if (this.token) {
-      (headers as Record<string, string>)['Authorization'] = `Bearer ${this.token}`;
-    }
-
-    const response = await fetch(`${API_BASE}${endpoint}`, {
-      ...options,
-      headers,
-    });
-
-    if (response.status === 401) {
-      this.clearToken();
-      if (typeof window !== 'undefined') {
-        window.location.href = '/login';
-      }
-      throw new Error('Unauthorized');
-    }
-
-    if (!response.ok) {
-      const error = await response.json().catch(() => ({ detail: 'Request failed' }));
-      throw new Error(error.detail || `HTTP ${response.status}`);
-    }
-
-    if (response.status === 204) {
-      return {} as T;
-    }
-
-    return response.json();
+  // Let the browser set the multipart boundary for FormData.
+  if (options.body instanceof FormData) {
+    headers.delete('Content-Type');
+  } else if (!headers.has('Content-Type')) {
+    headers.set('Content-Type', 'application/json');
   }
+
+  if (this.token) {
+    headers.set('Authorization', `Bearer ${this.token}`);
+  }
+
+  const response = await fetch(`${API_BASE}${endpoint}`, {
+    ...options,
+    headers,
+  });
+
+  if (response.status === 401) {
+    this.clearToken();
+    if (typeof window !== 'undefined') {
+      window.location.href = '/login';
+    }
+    throw new Error('Unauthorized');
+  }
+
+  if (!response.ok) {
+    const error = await response.json().catch(() => ({
+      detail: 'Request failed',
+    }));
+    throw new Error(error.detail || `HTTP ${response.status}`);
+  }
+
+  if (response.status === 204) {
+    return {} as T;
+  }
+
+  return response.json();
+}
+
 
   // Auth
   async register(data: UserRegister): Promise<User> {
@@ -415,17 +458,76 @@ class ApiClient {
     });
   }
 
-  // Documents
-  async getUploadUrl(filename: string, contentType: string): Promise<UploadUrlResponse> {
-    return this.request<UploadUrlResponse>('/documents/upload-url', {
-      method: 'POST',
-      body: JSON.stringify({ filename, content_type: contentType }),
-    });
+  // Appointments
+
+async listAppointments(params?: {
+  skip?: number;
+  limit?: number;
+  status?: AppointmentStatus;
+}): Promise<Appointment[]> {
+  const searchParams = new URLSearchParams();
+
+  if (params?.skip !== undefined) {
+    searchParams.set('skip', params.skip.toString());
   }
 
-  async confirmUpload(documentId: string): Promise<Document> {
-    return this.request<Document>(`/documents/${documentId}/upload`, {
+  if (params?.limit !== undefined) {
+    searchParams.set('limit', params.limit.toString());
+  }
+
+  if (params?.status) {
+    searchParams.set('status', params.status);
+  }
+
+  const query = searchParams.toString()
+    ? `?${searchParams.toString()}`
+    : '';
+
+  return this.request<Appointment[]>(`/appointments${query}`);
+}
+
+async getAppointment(id: string): Promise<Appointment> {
+  return this.request<Appointment>(`/appointments/${id}`);
+}
+
+async createAppointment(
+  data: AppointmentCreate
+): Promise<Appointment> {
+  return this.request<Appointment>('/appointments', {
+    method: 'POST',
+    body: JSON.stringify(data),
+  });
+}
+
+async updateAppointment(
+  id: string,
+  data: AppointmentUpdate
+): Promise<Appointment> {
+  return this.request<Appointment>(`/appointments/${id}`, {
+    method: 'PATCH',
+    body: JSON.stringify(data),
+  });
+}
+
+async updateAppointmentStatus(
+  id: string,
+  status: AppointmentStatus
+): Promise<Appointment> {
+  return this.request<Appointment>(`/appointments/${id}/status`, {
+    method: 'PATCH',
+    body: JSON.stringify({ status }),
+  });
+}
+
+  
+  // Documents
+  async uploadDocument(file: File): Promise<Document> {
+    const formData = new FormData();
+    formData.append('file', file);
+
+    return this.request<Document>('/documents/upload', {
       method: 'POST',
+      body: formData,
     });
   }
 
@@ -433,23 +535,34 @@ class ApiClient {
     skip?: number;
     limit?: number;
     status?: string;
-    document_type?: string;
-  }): Promise<PaginatedResponse<Document>> {
+  }): Promise<Document[]> {
     const searchParams = new URLSearchParams();
-    if (params?.skip) searchParams.set('skip', params.skip.toString());
-    if (params?.limit) searchParams.set('limit', params.limit.toString());
-    if (params?.status) searchParams.set('status', params.status);
-    if (params?.document_type) searchParams.set('document_type', params.document_type);
-    const query = searchParams.toString() ? `?${searchParams.toString()}` : '';
-    return this.request<PaginatedResponse<Document>>(`/documents${query}`);
+
+    if (params?.skip !== undefined) {
+      searchParams.set('skip', params.skip.toString());
+    }
+    if (params?.limit !== undefined) {
+      searchParams.set('limit', params.limit.toString());
+    }
+    if (params?.status) {
+      searchParams.set('status', params.status);
+    }
+
+    const query = searchParams.toString()
+      ? `?${searchParams.toString()}`
+      : '';
+
+    return this.request<Document[]>(`/documents${query}`);
   }
 
   async getDocument(id: string): Promise<Document> {
     return this.request<Document>(`/documents/${id}`);
   }
 
-  async getDocumentStatus(id: string): Promise<Document> {
-    return this.request<Document>(`/documents/${id}/status`);
+  async getDocumentStatus(id: string): Promise<DocumentStatusResponse> {
+    return this.request<DocumentStatusResponse>(
+      `/documents/${id}/status`
+    );
   }
 
   async deleteDocument(id: string): Promise<void> {
@@ -457,6 +570,9 @@ class ApiClient {
       method: 'DELETE',
     });
   }
+
+
+  
 }
 
 export const api = new ApiClient();

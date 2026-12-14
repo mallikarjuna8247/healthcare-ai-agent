@@ -3,7 +3,7 @@
 from typing import Any, Literal
 from uuid import UUID
 
-from langchain_aws import ChatBedrock
+from app.services.llm_provider import create_chat_model
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
 from langchain_core.runnables import RunnableConfig
 from langgraph.graph import StateGraph, END
@@ -42,15 +42,11 @@ class OrchestratorAgent:
         self.agents = {}
         self.graph = self._build_graph()
 
-    def _create_llm(self) -> ChatBedrock:
-        """Create Bedrock LLM instance for routing decisions."""
-        return ChatBedrock(
-            model_id=settings.LLM_MODEL_ID or "anthropic.claude-3-5-sonnet-20241022-v2:0",
-            model_kwargs={
-                "temperature": 0.1,  # Low temp for consistent routing
-                "max_tokens": 1024,
-            },
-            region_name=settings.AWS_REGION,
+    def _create_llm(self):
+        return create_chat_model(
+            temperature=0.1,
+            max_tokens=1024,
+            streaming=self.config.enable_streaming,
         )
 
     def _get_agent(self, agent_type: str) -> Any:

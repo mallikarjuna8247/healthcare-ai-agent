@@ -1,0 +1,28 @@
+﻿SYNTHETIC HEALTH RECORD - NOT A REAL PATIENT
+
+Patient ID: SYNTH-001
+Patient Name: Test Patient
+Date of Birth: 1990-01-01
+Gender: Not specified
+
+Encounter Details:
+Date: 2026-12-10
+Visit Type: Routine wellness consultation
+
+Clinical Notes:
+The patient reports occasional headaches and mild fatigue.
+No emergency symptoms reported in this synthetic test record.
+
+Vital Signs:
+Blood Pressure: 120/80 mmHg
+Heart Rate: 72 bpm
+Temperature: 36.8 C
+Oxygen Saturation: 98 percent
+
+Assessment:
+Routine wellness assessment for testing document ingestion.
+
+Plan:
+Maintain adequate hydration, regular sleep, and routine follow-up.
+
+This document contains fictional information and must not be used for clinical decisions.

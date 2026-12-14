@@ -3,7 +3,8 @@
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import select, text
+from sqlalchemy import bindparam, select, text
+from pgvector.sqlalchemy import Vector
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.session import AsyncSessionLocal
@@ -52,6 +53,7 @@ class VectorStoreService:
 
         return inserted
 
+    
     async def similarity_search(
         self,
         query: str,
@@ -95,14 +97,18 @@ class VectorStoreService:
             FROM document_chunks dc
             JOIN documents d ON dc.document_id = d.id
             WHERE dc.embedding IS NOT NULL
-            AND d.status = 'completed'
+            AND UPPER(d.status) = 'COMPLETED'
             AND {filter_sql}
             ORDER BY dc.embedding <=> :query_embedding
             LIMIT :k
         """
 
+        query_stmt = text(sql).bindparams(
+            bindparam("query_embedding", type_=Vector(1024))
+        )
+
         async with AsyncSessionLocal() as session:
-            result = await session.execute(text(sql), params)
+            result = await session.execute(query_stmt, params)
             rows = result.fetchall()
 
         documents = []
@@ -121,6 +127,7 @@ class VectorStoreService:
             })
 
         return documents
+
 
     async def hybrid_search(
         self,
