@@ -21,6 +21,7 @@ import {
   Pill,
   MoreHorizontal,
 } from 'lucide-react';
+import { api, type Appointment } from '../lib/api';
 
 interface Patient {
   id: string;
@@ -63,6 +64,9 @@ export function DoctorDashboard() {
   const [literature, setLiterature] = useState<LiteratureResult[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
+  const [appointments, setAppointments] = useState<Appointment[]>([]);
+  const [processingAppointmentId, setProcessingAppointmentId] = useState<string | null>(null);
+  const [appointmentActionError, setAppointmentActionError] = useState<string | null>(null);  
 
   useEffect(() => {
     // Mock data
@@ -151,6 +155,52 @@ export function DoctorDashboard() {
     setLiterature(mockLiterature);
     setLoading(false);
   }, []);
+
+  useEffect(() => {
+    let isMounted = true;
+
+    const loadAppointments = async () => {
+      try {
+        const data = await api.listAppointments({ status: 'pending' });
+
+        if (isMounted) {
+          setAppointments(data);
+        }
+      } catch (error) {
+        console.error('Failed to load pending appointments:', error);
+      }
+    };
+
+    loadAppointments();
+
+    return () => {
+      isMounted = false;
+    };
+  }, []);
+
+
+  const handleAppointmentAction = async (
+    appointmentId: string,
+    status: 'confirmed' | 'cancelled'
+  ) => {
+    try {
+      setProcessingAppointmentId(appointmentId);
+      setAppointmentActionError(null);
+
+      await api.updateAppointmentStatus(appointmentId, status);
+
+      setAppointments((current) =>
+        current.filter((appointment) => appointment.id !== appointmentId)
+      );
+    } catch (error) {
+      console.error('Failed to update appointment status:', error);
+      setAppointmentActionError(
+        error instanceof Error ? error.message : 'Failed to update appointment.'
+      );
+    } finally {
+      setProcessingAppointmentId(null);
+    }
+  };
 
   const filteredPatients = patients.filter(
     (p) =>
@@ -269,6 +319,89 @@ export function DoctorDashboard() {
               </div>
             </Card>
           </div>
+
+          {/* Pending Appointments */}
+          <Card>
+            <CardHeader
+              title="Pending Appointments"
+              subtitle={`${appointments.length} appointments awaiting confirmation`}
+            />
+
+            {appointmentActionError && (
+              <p className="text-sm text-red-400 py-2">
+                {appointmentActionError}
+              </p>
+            )}
+
+            {appointments.length === 0 ? (
+              <p className="text-sm text-slate-400 py-4">
+                No pending appointments found.
+              </p>
+            ) : (
+              <div className="space-y-3">
+                {appointments.map((appointment) => (
+                  <div
+                    key={appointment.id}
+                    className="glass-panel p-4 rounded-lg"
+                  >
+                    <div className="flex items-start justify-between gap-4">
+                      <div>
+                        <p className="font-medium text-white">
+                          {appointment.patient_name || 'Patient'}
+                        </p>
+
+                        <p className="text-sm text-slate-400 mt-1">
+                          {appointment.appointment_date} at{' '}
+                          {appointment.appointment_time}
+                        </p>
+
+                        <p className="text-sm text-slate-300 mt-2">
+                          {appointment.reason}
+                        </p>
+                      </div>
+
+                      <div className="flex flex-col items-end gap-3">
+                        <span
+                          className={cn(
+                            'status-chip',
+                            getStatusColor(appointment.status)
+                          )}
+                        >
+                          {appointment.status}
+                        </span>
+
+                        <div className="flex gap-2">
+                          <button
+                            type="button"
+                            disabled={processingAppointmentId !== null}
+                            onClick={() =>
+                              handleAppointmentAction(appointment.id, 'confirmed')
+                            }
+                            className="px-3 py-1.5 text-sm rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white disabled:opacity-50 disabled:cursor-not-allowed"
+                          >
+                            {processingAppointmentId === appointment.id
+                              ? 'Processing...'
+                              : 'Confirm'}
+                          </button>
+
+                          <button
+                            type="button"
+                            disabled={processingAppointmentId !== null}
+                            onClick={() =>
+                              handleAppointmentAction(appointment.id, 'cancelled')
+                            }
+                            className="px-3 py-1.5 text-sm rounded-lg bg-red-600 hover:bg-red-500 text-white disabled:opacity-50 disabled:cursor-not-allowed"
+                          >
+                            Reject
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </Card>
 
           {/* Recent Activity */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">

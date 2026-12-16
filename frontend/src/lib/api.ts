@@ -64,6 +64,7 @@ export type AppointmentStatus =
 export interface Appointment {
   id: string;
   patient_id: string;
+  patient_name?: string | null;
   organization_id: string | null;
   doctor_id: string | null;
   appointment_date: string;
