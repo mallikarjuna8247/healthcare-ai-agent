@@ -1,6 +1,5 @@
 """LangGraph agent state and configuration."""
-
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Any, Literal
 from uuid import UUID
 
@@ -25,31 +24,31 @@ class AgentState(MessagesState):
     """Extended state for healthcare agents."""
 
     # User context
-    user_id: UUID | None = None
-    user_role: str | None = None
-    organization_id: UUID | None = None
+    user_id: UUID | None
+    user_role: str | None
+    organization_id: UUID | None
 
     # Conversation context
-    conversation_id: UUID | None = None
-    agent_type: str | None = None
+    conversation_id: UUID | None
+    agent_type: str | None
 
     # Agent control
-    current_agent: str | None = None
-    iteration_count: int = 0
-    max_iterations: int = 10
+    current_agent: str | None
+    iteration_count: int
+    max_iterations: int
 
     # Tool results
-    tool_results: list[dict[str, Any]] = field(default_factory=list)
-    retrieved_documents: list[dict[str, Any]] = field(default_factory=list)
+    tool_results: list[dict[str, Any]]
+    retrieved_documents: list[dict[str, Any]]
 
     # Output
-    final_answer: str | None = None
-    citations: list[dict[str, Any]] = field(default_factory=list)
-    metadata: dict[str, Any] = field(default_factory=dict)
+    final_answer: str | None
+    citations: list[dict[str, Any]]
+    metadata: dict[str, Any]
 
     # Error handling
-    error: str | None = None
-    should_retry: bool = False
+    error: str | None
+    should_retry: bool
 
 
 class AgentMessage(BaseModel):

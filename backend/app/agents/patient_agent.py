@@ -89,8 +89,13 @@ class PatientAssistantAgent:
     def _should_continue(self, state: AgentState) -> str:
         """Determine if agent should use tools or finish."""
 
-        # Enforce iteration limit before executing more tools.
-        if state.iteration_count >= state.max_iterations:
+        iteration_count = state.get("iteration_count", 0)
+        max_iterations = state.get(
+            "max_iterations",
+            self.config.max_iterations,
+        )
+
+        if iteration_count >= max_iterations:
             return "format"
 
         last_message = state["messages"][-1]
@@ -100,25 +105,31 @@ class PatientAssistantAgent:
 
         return "format"
 
-    async def _call_agent(self, state: AgentState, config: RunnableConfig) -> dict[str, Any]:
+    async def _call_agent(
+        self,
+        state: AgentState,
+        config: RunnableConfig,
+    ) -> dict[str, Any]:
         """Call the LLM with current state."""
-        # Prepare messages with system prompt
+
         messages = list(state["messages"])
 
-        # Add system prompt if not present
         if not any(isinstance(m, SystemMessage) for m in messages):
-            messages.insert(0, SystemMessage(content=PATIENT_SYSTEM_PROMPT))
+            messages.insert(
+                0,
+                SystemMessage(content=PATIENT_SYSTEM_PROMPT),
+            )
 
-        # Bind tools to LLM
         llm_with_tools = self.llm.bind_tools(self.tools)
 
-        # Increment iteration count
-        state.iteration_count += 1
+        iteration_count = state.get("iteration_count", 0) + 1
 
-        # Call LLM
         response = await llm_with_tools.ainvoke(messages, config)
 
-        return {"messages": [response]}
+        return {
+            "messages": [response],
+            "iteration_count": iteration_count,
+        }
 
     async def _format_response(self, state: AgentState) -> dict[str, Any]:
         """Format final response with citations."""
@@ -177,7 +188,7 @@ class PatientAssistantAgent:
             ),
             "citations": unique_citations[:5],
             "metadata": {
-                "iterations": state.iteration_count,
+                "iterations": state.get("iteration_count", 0),
                 "tool_calls": tool_call_count,
             },
         }
@@ -198,10 +209,27 @@ class PatientAssistantAgent:
             organization_id=organization_id,
             conversation_id=conversation_id,
             agent_type="patient_assistant",
+            current_agent="patient_assistant",
+            iteration_count=0,
             max_iterations=self.config.max_iterations,
+            tool_results=[],
+            retrieved_documents=[],
+            final_answer=None,
+            citations=[],
+            metadata={},
+            error=None,
+            should_retry=False,
         )
 
-        result = await self.graph.ainvoke(initial_state)
+        config = {
+            "recursion_limit": self.config.recursion_limit,
+        }
+
+        result = await self.graph.ainvoke(
+            initial_state,
+            config=config,
+        )
+
         return {
             "answer": result.get("final_answer", ""),
             "citations": result.get("citations", []),
@@ -225,14 +253,28 @@ class PatientAssistantAgent:
             organization_id=organization_id,
             conversation_id=conversation_id,
             agent_type="patient_assistant",
+            current_agent="patient_assistant",
+            iteration_count=0,
             max_iterations=self.config.max_iterations,
+            tool_results=[],
+            retrieved_documents=[],
+            final_answer=None,
+            citations=[],
+            metadata={},
+            error=None,
+            should_retry=False,
         )
+
+        config = {
+            "recursion_limit": self.config.recursion_limit,
+        }
 
         final_state = None
         processed_message_ids = set()
 
         async for chunk in self.graph.astream(
             initial_state,
+            config=config,
             stream_mode="values",
         ):
             final_state = chunk

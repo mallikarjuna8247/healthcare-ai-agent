@@ -73,6 +73,11 @@ export function ChatPage() {
   const loadConversations = async () => {
     try {
       const data = await api.listConversations({ limit: 50 });
+
+      console.log('[Chat Debug] API response:', data);
+      console.log('[Chat Debug] Is array:', Array.isArray(data));
+      console.log('[Chat Debug] Conversation count:', data?.length);
+
       setConversations(data);
     } catch (error) {
       console.error('Failed to load conversations:', error);
@@ -116,6 +121,8 @@ export function ChatPage() {
     e?.preventDefault();
     if (!inputValue.trim() || isStreaming) return;
 
+    let assistantMessageId = '';
+
     const userMessage: Message = {
       id: `temp-${Date.now()}`,
       conversation_id: currentConversation?.id || '',
@@ -150,7 +157,7 @@ export function ChatPage() {
       }
 
       // Stream response
-      let assistantMessageId = `temp-${Date.now() + 1}`;
+      assistantMessageId = `temp-${Date.now() + 1}`;
 
       const assistantMessage: Message = {
         id: assistantMessageId,
@@ -188,7 +195,7 @@ export function ChatPage() {
       console.error('Chat error:', error);
       setMessages((prev) =>
         prev.map((m) =>
-          m.id === `temp-${Date.now() + 1}`
+          m.id === assistantMessageId
             ? { ...m, content: 'Sorry, I encountered an error. Please try again.' }
             : m
         )
@@ -218,7 +225,15 @@ export function ChatPage() {
       setMessages((prev) =>
         prev.map((m) =>
           m.id === messageId
-            ? { ...m, metadata: { ...m.metadata, token_count: chunk.metadata?.token_count } }
+            ? {
+                ...m,
+                metadata: {
+                  ...m.metadata,
+                  ...chunk.metadata,
+                  token_count: chunk.metadata?.token_count,
+                  citations: chunk.metadata?.citations ?? m.metadata?.citations,
+                },
+              }
             : m
         )
       );
@@ -281,13 +296,17 @@ export function ChatPage() {
   };
 
   return (
-    <div className="h-full flex">
+    <div className="h-full min-h-0 flex">
       {/* Sidebar */}
       <aside
         className={cn(
-          'bg-slate-950 border-r border-slate-800 flex flex-col transition-all duration-200',
-          showSidebar ? `w-[${sidebarWidth}px]` : 'w-16'
+          'bg-slate-950 border-r border-slate-800 flex flex-col min-h-0 relative transition-all duration-200',
+          !showSidebar && 'w-16'
         )}
+        style={{
+          width: showSidebar ? `${sidebarWidth}px` : '4rem',
+          flexShrink: 0,
+        }}
       >
         <div className="h-16 flex items-center justify-between px-4 border-b border-slate-800">
           {showSidebar && (
@@ -310,7 +329,7 @@ export function ChatPage() {
               </Button>
             </div>
 
-            <div className="flex-1 overflow-y-auto p-3 space-y-1">
+            <div className="flex-1 min-h-0 overflow-y-auto p-3 space-y-1">
               {conversations.length === 0 ? (
                 <div className="text-center py-8 text-slate-500">
                   <Bot className="w-12 h-12 mx-auto mb-3 text-slate-700" />
@@ -329,7 +348,7 @@ export function ChatPage() {
                     <button
                       onClick={() => loadConversation(conv.id)}
                       className={cn(
-                        'w-full px-3 py-2.5 rounded-lg text-left transition-colors',
+                        'w-full min-h-[56px] px-3 py-2.5 rounded-lg text-left transition-colors',
                         'hover:bg-slate-800/50',
                         currentConversation?.id === conv.id ? 'bg-brand-500/10 text-white' : 'text-slate-300'
                       )}
@@ -404,7 +423,7 @@ export function ChatPage() {
           <div
             ref={sidebarResizeRef}
             onMouseDown={handleSidebarResize}
-            className="w-1 h-full cursor-col-resize bg-slate-800 hover:bg-brand-500/50 transition-colors"
+            className="absolute right-0 top-0 h-full w-1 cursor-col-resize bg-slate-800 hover:bg-brand-500/50 transition-colors z-10"
             aria-label="Resize sidebar"
           />
         )}
@@ -541,7 +560,7 @@ export function ChatPage() {
               variant="brand"
               size="lg"
               disabled={!inputValue.trim() || isStreaming}
-              className="h-12 w-12 rounded-xl flex-shrink-0"
+              className="h-12 w-12 !p-0 rounded-xl flex-shrink-0"
               aria-label="Send message"
             >
               <Send className="w-5 h-5" />

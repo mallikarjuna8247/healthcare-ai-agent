@@ -1,8 +1,9 @@
 """RAG retrieval tool for agents."""
 
 import json
-from typing import Any
 from uuid import UUID
+from typing import Any, Annotated
+from langgraph.prebuilt import InjectedState
 
 from langchain_core.tools import BaseTool, tool
 from pydantic import BaseModel, Field
@@ -82,6 +83,7 @@ class RAGRetrieveTool(BaseTool):
 
 async def rag_retrieve(
     query: str,
+    user_id: UUID,
     k: int = 5,
     document_type: str | None = None,
     specialty: str | None = None,
@@ -100,6 +102,23 @@ async def rag_retrieve(
     filters = []
     params = {"query_embedding": query_embedding, "k": k}
 
+    if not user_id:
+        raise ValueError("Authenticated user context is required for RAG retrieval.")
+
+    filters.append("d.uploaded_by_user_id = :user_id")
+    params["user_id"] = str(user_id)
+
+    filters.append(
+        "(d.organization_id IS NULL OR d.organization_id = :organization_id)"
+    )
+    params["organization_id"] = (
+        str(organization_id) if organization_id else None
+    )
+
+    if organization_id:
+        filters.append("d.organization_id = :organization_id")
+        params["organization_id"] = str(organization_id)
+
     if document_type:
         filters.append("d.document_type = :document_type")
         params["document_type"] = document_type
@@ -107,10 +126,6 @@ async def rag_retrieve(
     if specialty:
         filters.append("d.specialty = :specialty")
         params["specialty"] = specialty
-
-    if organization_id:
-        filters.append("d.organization_id = :organization_id")
-        params["organization_id"] = str(organization_id)
 
     filter_sql = " AND ".join(filters) if filters else "true"
 
@@ -168,21 +183,40 @@ async def rag_retrieve(
 
 
 # Also expose as a simple @tool for easier use
+
+# Also expose as a simple @tool for easier use
 @tool
 async def retrieve_medical_knowledge(
     query: str,
     k: int = 5,
-    document_type: str | None = None,
-    specialty: str | None = None,
+    user_id: Annotated[
+        UUID | None,
+        InjectedState("user_id")
+    ] = None,
+    organization_id: Annotated[
+        UUID | None,
+        InjectedState("organization_id")
+    ] = None,
 ) -> str:
     """
-    Search the healthcare knowledge base for relevant information.
+    Search the authenticated user's authorized healthcare documents.
 
-    Always search using the user's question.
-    Leave document_type and specialty unset unless explicitly requested
-    or established by trusted application context.
-    Do not invent metadata filters.
+    Search using the user's question and semantic similarity.
+    Do not apply document type or specialty filters based on
+    natural-language descriptions.
 
-    Returns matching document chunks with source metadata and similarity scores.
+    User and organization IDs are injected by LangGraph.
+    Never request these identifiers from the user.
     """
-    return await rag_retrieve(query, k, document_type, specialty, None)
+    if user_id is None:
+        raise ValueError("Authenticated user context is missing.")
+
+    return await rag_retrieve(
+        query=query,
+        user_id=user_id,
+        k=k,
+        document_type=None,
+        specialty=None,
+        organization_id=organization_id,
+    )
+

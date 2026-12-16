@@ -49,7 +49,7 @@ export function Layout() {
   );
 
   return (
-    <div className="min-h-screen bg-slate-950 flex">
+    <div className="h-screen overflow-hidden bg-slate-950 flex">
       {/* Sidebar */}
       <aside
         className={cn(
@@ -146,7 +146,7 @@ export function Layout() {
       )}
 
       {/* Main Content */}
-      <div className={cn('flex-1 flex flex-col min-w-0 transition-all duration-300', sidebarOpen ? 'ml-64' : 'ml-20')}>
+      <div className={cn('flex-1 flex flex-col min-w-0 min-h-0 transition-all duration-300', sidebarOpen ? 'ml-64' : 'ml-20')}>
         {/* Top Bar */}
         <header className="h-16 border-b border-slate-800 bg-slate-950/80 backdrop-blur-md flex items-center justify-between px-6 z-20">
           <div className="flex items-center gap-4">
@@ -186,7 +186,7 @@ export function Layout() {
         </header>
 
         {/* Page Content */}
-        <main className="flex-1 p-6 md:p-8 overflow-y-auto">
+        <main className="flex-1 min-h-0 p-6 md:p-8 overflow-y-auto">
           <Outlet />
         </main>
       </div>
