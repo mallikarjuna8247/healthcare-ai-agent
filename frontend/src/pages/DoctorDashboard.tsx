@@ -14,26 +14,18 @@ import {
   Plus,
   ChevronRight,
   Activity,
-  AlertTriangle,
   Calculator,
   Calendar,
   Heart,
   Pill,
-  MoreHorizontal,
 } from 'lucide-react';
-import { api, type Appointment } from '../lib/api';
+import {
+  api,
+  type Appointment,
+  type Patient,
+  type PatientDetail,
+} from '../lib/api';
 
-interface Patient {
-  id: string;
-  name: string;
-  age: number;
-  gender: string;
-  mrn: string;
-  last_visit: string;
-  conditions: string[];
-  primary_doctor: string;
-  status: 'active' | 'inactive' | 'critical';
-}
 
 interface ClinicalNote {
   id: string;
@@ -60,6 +52,10 @@ export function DoctorDashboard() {
   const { user } = useAuth();
   const [activeTab, setActiveTab] = useState<'overview' | 'patients' | 'notes' | 'literature' | 'tools'>('overview');
   const [patients, setPatients] = useState<Patient[]>([]);
+  const [patientLoadError, setPatientLoadError] = useState<string | null>(null);
+  const [selectedPatient, setSelectedPatient] = useState<PatientDetail | null>(null);
+  const [patientDetailLoading, setPatientDetailLoading] = useState(false);
+  const [patientDetailError, setPatientDetailError] = useState<string | null>(null);
   const [notes, setNotes] = useState<ClinicalNote[]>([]);
   const [literature, setLiterature] = useState<LiteratureResult[]>([]);
   const [loading, setLoading] = useState(true);
@@ -69,42 +65,7 @@ export function DoctorDashboard() {
   const [appointmentActionError, setAppointmentActionError] = useState<string | null>(null);  
 
   useEffect(() => {
-    // Mock data
-    const mockPatients: Patient[] = [
-      {
-        id: '1',
-        name: 'Maria Rodriguez',
-        age: 67,
-        gender: 'Female',
-        mrn: 'MRN-2024-001234',
-        last_visit: '2025-11-28',
-        conditions: ['Hypertension', 'Type 2 Diabetes', 'CKD Stage 3'],
-        primary_doctor: 'Dr. Sarah Chen',
-        status: 'active',
-      },
-      {
-        id: '2',
-        name: 'James Patterson',
-        age: 54,
-        gender: 'Male',
-        mrn: 'MRN-2024-001235',
-        last_visit: '2025-11-25',
-        conditions: ['Atrial Fibrillation', 'Heart Failure'],
-        primary_doctor: 'Dr. Sarah Chen',
-        status: 'active',
-      },
-      {
-        id: '3',
-        name: 'Linda Thompson',
-        age: 72,
-        gender: 'Female',
-        mrn: 'MRN-2024-001236',
-        last_visit: '2025-11-20',
-        conditions: ['COPD', 'Osteoarthritis'],
-        primary_doctor: 'Dr. Sarah Chen',
-        status: 'critical',
-      },
-    ];
+    let isMounted = true;
 
     const mockNotes: ClinicalNote[] = [
       {
@@ -150,10 +111,37 @@ export function DoctorDashboard() {
       },
     ];
 
-    setPatients(mockPatients);
     setNotes(mockNotes);
     setLiterature(mockLiterature);
-    setLoading(false);
+
+    const loadPatients = async () => {
+      try {
+        const data = await api.listPatients();
+
+        if (isMounted) {
+          setPatients(data);
+          setPatientLoadError(null);
+        }
+      } catch (error) {
+        console.error('Failed to load patients:', error);
+
+        if (isMounted) {
+          setPatientLoadError(
+            error instanceof Error ? error.message : 'Failed to load patients.'
+          );
+        }
+      } finally {
+        if (isMounted) {
+          setLoading(false);
+        }
+      }
+    };
+
+    loadPatients();
+
+    return () => {
+      isMounted = false;
+    };
   }, []);
 
   useEffect(() => {
@@ -178,7 +166,6 @@ export function DoctorDashboard() {
     };
   }, []);
 
-
   const handleAppointmentAction = async (
     appointmentId: string,
     status: 'confirmed' | 'cancelled'
@@ -202,12 +189,30 @@ export function DoctorDashboard() {
     }
   };
 
-  const filteredPatients = patients.filter(
-    (p) =>
-      p.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      p.mrn.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      p.conditions.some((c) => c.toLowerCase().includes(searchQuery.toLowerCase()))
-  );
+  const handleViewPatient = async (patientId: string) => {
+    setSelectedPatient(null);
+    setPatientDetailError(null);
+    setPatientDetailLoading(true);
+
+    try {
+      const patient = await api.getPatient(patientId);
+      setSelectedPatient(patient);
+    } catch (error) {
+      console.error('Failed to load patient details:', error);
+      setPatientDetailError('Unable to load patient details. Please try again.');
+    } finally {
+      setPatientDetailLoading(false);
+    }
+  };
+
+  const filteredPatients = patients.filter((patient) => {
+    const query = searchQuery.toLowerCase();
+
+    return (
+      (patient.full_name ?? '').toLowerCase().includes(query) ||
+      patient.email.toLowerCase().includes(query)
+    );
+  });
 
   const tabs = [
     { id: 'overview', label: 'Overview', icon: Activity, count: null },
@@ -286,12 +291,12 @@ export function DoctorDashboard() {
             <Card>
               <div className="flex items-center gap-4">
                 <div className="w-12 h-12 rounded-full bg-red-500/20 flex items-center justify-center">
-                  <AlertTriangle className="w-6 h-6 text-red-400" />
+                  <Users className="w-6 h-6 text-emerald-400" />
                 </div>
                 <div>
-                  <p className="text-sm text-slate-300">Critical Status</p>
+                  <p className="text-sm text-slate-300">Active Accounts</p>
                   <p className="text-brand-400 font-medium text-2xl">
-                    {patients.filter((p) => p.status === 'critical').length}
+                    {patients.filter((patient) => patient.is_active).length}
                   </p>
                 </div>
               </div>
@@ -424,25 +429,39 @@ export function DoctorDashboard() {
             </Card>
 
             <Card>
-              <CardHeader title="Patients Needing Attention" subtitle="Critical & follow-up required" />
+              <CardHeader
+                title="Recently Registered Patients"
+                subtitle="Latest patient accounts"
+              />
               <div className="space-y-3">
-                {patients
-                  .filter((p) => p.status === 'critical' || p.status === 'inactive')
-                  .slice(0, 5)
-                  .map((patient) => (
-                    <div key={patient.id} className="glass-panel p-4 rounded-lg flex items-center justify-between">
-                      <div className="flex items-center gap-4">
-                        <div className="w-10 h-10 rounded-full bg-red-500/20 flex items-center justify-center text-red-400">
-                          <Heart className="w-5 h-5" />
-                        </div>
-                        <div>
-                          <p className="font-medium text-white">{patient.name}</p>
-                          <p className="text-sm text-slate-400">{patient.age}y • {patient.conditions.slice(0, 2).join(', ')}</p>
-                        </div>
-                      </div>
-                      <span className={cn('status-chip', getStatusColor(patient.status))}>{patient.status}</span>
+                {patients.slice(0, 5).map((patient) => (
+                  <div
+                    key={patient.id}
+                    className="glass-panel p-4 rounded-lg flex items-center justify-between gap-3"
+                  >
+                    <div className="min-w-0">
+                      <p className="font-medium text-white">
+                        {patient.full_name || 'Unnamed patient'}
+                      </p>
+                      <p className="text-sm text-slate-400 truncate">
+                        {patient.email}
+                      </p>
                     </div>
-                  ))}
+                    <span
+                      className={cn(
+                        'status-chip',
+                        getStatusColor(patient.is_active ? 'active' : 'inactive')
+                      )}
+                    >
+                      {patient.is_active ? 'Active' : 'Inactive'}
+                    </span>
+                  </div>
+                ))}
+                {patients.length === 0 && (
+                  <p className="text-sm text-slate-400">
+                    No patient accounts are currently available.
+                  </p>
+                )}
               </div>
             </Card>
           </div>
@@ -450,76 +469,219 @@ export function DoctorDashboard() {
       )}
 
       {activeTab === 'patients' && (
-        <Card>
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6">
-            <CardHeader title="Patient Panel" subtitle={`${patients.length} patients`} />
-            <div className="flex items-center gap-3">
-              <Input
-                placeholder="Search patients..."
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                icon={<Search className="w-5 h-5" />}
-                className="w-64"
-              />
-              <Button variant="emerald" icon={<Plus className="w-4 h-4" />}>Add Patient</Button>
-            </div>
-          </div>
-          <div className="overflow-x-auto">
-            <table className="w-full text-left">
-              <thead>
-                <tr className="border-b border-slate-800 text-slate-400 text-sm uppercase tracking-wider">
-                  <th className="pb-3 font-medium">Patient</th>
-                  <th className="pb-3 font-medium">Age / Gender</th>
-                  <th className="pb-3 font-medium">MRN</th>
-                  <th className="pb-3 font-medium">Conditions</th>
-                  <th className="pb-3 font-medium">Last Visit</th>
-                  <th className="pb-3 font-medium">Status</th>
-                  <th className="pb-3 font-medium">Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {filteredPatients.map((patient) => (
-                  <tr key={patient.id} className="border-b border-slate-800/50 hover:bg-slate-900/50">
-                    <td className="py-4 font-medium text-white">{patient.name}</td>
-                    <td className="py-4 text-slate-300">{patient.age}y / {patient.gender}</td>
-                    <td className="py-4 text-slate-400 font-mono text-sm">{patient.mrn}</td>
-                    <td className="py-4">
-                      <div className="flex flex-wrap gap-1">
-                        {patient.conditions.slice(0, 3).map((c) => (
-                          <span key={c} className="px-2 py-0.5 text-xs bg-slate-800 rounded text-slate-300">{c}</span>
-                        ))}
-                        {patient.conditions.length > 3 && (
-                          <span className="px-2 py-0.5 text-xs bg-slate-800 rounded text-slate-400">+{patient.conditions.length - 3} more</span>
-                        )}
-                      </div>
-                    </td>
-                    <td className="py-4 text-slate-400">{formatRelativeTime(patient.last_visit)}</td>
-                    <td className="py-4">
-                      <span className={cn('status-chip', getStatusColor(patient.status))}>
-                        {patient.status.charAt(0).toUpperCase() + patient.status.slice(1)}
-                      </span>
-                    </td>
-                    <td className="py-4">
-                      <div className="flex items-center gap-2">
-                        <Button variant="ghost" size="sm" icon={<FileText className="w-4 h-4" />} aria-label="View chart" />
-                        <Button variant="ghost" size="sm" icon={<Pill className="w-4 h-4" />} aria-label="Medications" />
-                        <Button variant="ghost" size="sm" icon={<MoreHorizontal className="w-4 h-4" />} aria-label="More" />
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          {filteredPatients.length === 0 && (
-            <div className="text-center py-12 text-slate-400">
-              <Search className="w-12 h-12 mx-auto mb-4 text-slate-600" />
-              <p>No patients found matching "{searchQuery}"</p>
-            </div>
+        <>
+          {patientDetailLoading && (
+            <Card>
+              <div className="py-12 text-center text-slate-400">
+                <LoadingSkeleton className="h-6 w-48 mx-auto rounded" />
+                <p className="mt-4">Loading patient details...</p>
+              </div>
+            </Card>
           )}
-        </Card>
-      )}
 
+          {patientDetailError && (
+            <Card>
+              <div className="p-6">
+                <p className="text-red-400 mb-4" role="alert">
+                  {patientDetailError}
+                </p>
+                <Button
+                  variant="emerald"
+                  onClick={() => {
+                    setSelectedPatient(null);
+                    setPatientDetailError(null);
+                  }}
+                >
+                  Back to Patients
+                </Button>
+              </div>
+            </Card>
+          )}
+
+          {selectedPatient && !patientDetailLoading && !patientDetailError && (
+            <Card>
+              <div className="flex items-center justify-between mb-6">
+                <div>
+                  <h2 className="text-xl font-semibold text-white">
+                    Patient Details
+                  </h2>
+                  <p className="text-sm text-slate-400 mt-1">
+                    Patient profile and appointment history
+                  </p>
+                </div>
+
+                <Button
+                  variant="emerald"
+                  onClick={() => {
+                    setSelectedPatient(null);
+                    setPatientDetailError(null);
+                  }}
+                >
+                  Back to Patients
+                </Button>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-8">
+                <div className="glass-panel p-4 rounded-lg">
+                  <p className="text-sm text-slate-400">Full Name</p>
+                  <p className="text-white font-medium mt-1">
+                    {selectedPatient.full_name || 'Unnamed patient'}
+                  </p>
+                </div>
+
+                <div className="glass-panel p-4 rounded-lg">
+                  <p className="text-sm text-slate-400">Email</p>
+                  <p className="text-white font-medium mt-1">
+                    {selectedPatient.email}
+                  </p>
+                </div>
+
+                <div className="glass-panel p-4 rounded-lg">
+                  <p className="text-sm text-slate-400">Account Status</p>
+                  <p className="text-white font-medium mt-1">
+                    {selectedPatient.is_active ? 'Active' : 'Inactive'}
+                  </p>
+                </div>
+
+                <div className="glass-panel p-4 rounded-lg">
+                  <p className="text-sm text-slate-400">Registered</p>
+                  <p className="text-white font-medium mt-1">
+                    {new Date(selectedPatient.created_at).toLocaleDateString()}
+                  </p>
+                </div>
+              </div>
+
+              <h3 className="text-lg font-semibold text-white mb-4">
+                Appointment History
+              </h3>
+
+              {selectedPatient.appointments.length === 0 ? (
+                <p className="text-slate-400 py-6 text-center">
+                  No appointments found for this patient.
+                </p>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left">
+                    <thead>
+                      <tr className="border-b border-slate-800 text-slate-400 text-sm">
+                        <th className="pb-3">Date</th>
+                        <th className="pb-3">Time</th>
+                        <th className="pb-3">Reason</th>
+                        <th className="pb-3">Status</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {selectedPatient.appointments.map((appointment) => (
+                        <tr
+                          key={appointment.id}
+                          className="border-b border-slate-800/50"
+                        >
+                          <td className="py-4 text-slate-300">
+                            {new Date(
+                              `${appointment.appointment_date}T00:00:00`
+                            ).toLocaleDateString()}
+                          </td>
+                          <td className="py-4 text-slate-300">
+                            {appointment.appointment_time}
+                          </td>
+                          <td className="py-4 text-slate-300">
+                            {appointment.reason}
+                          </td>
+                          <td className="py-4">
+                            <span
+                              className={cn(
+                                'status-chip',
+                                getStatusColor(appointment.status)
+                              )}
+                            >
+                              {appointment.status}
+                            </span>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </Card>
+          )}
+
+          {!selectedPatient && !patientDetailLoading && !patientDetailError && (
+            <Card>
+              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6">
+                <CardHeader title="Patient Panel" subtitle={`${patients.length} patients`} />
+                <div className="flex items-center gap-3">
+                  <Input
+                    placeholder="Search patients..."
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    icon={<Search className="w-5 h-5" />}
+                    className="w-64"
+                  />
+                  <Button variant="emerald" icon={<Plus className="w-4 h-4" />}>Add Patient</Button>
+                </div>
+              </div>
+
+              {patientLoadError && (
+                <p className="text-sm text-red-400 mb-4" role="alert">
+                  {patientLoadError}
+                </p>
+              )}
+
+              <div className="overflow-x-auto">
+                <table className="w-full text-left">
+                  <thead>
+                    <tr className="border-b border-slate-800 text-slate-400 text-sm uppercase tracking-wider">
+                      <th className="pb-3 font-medium">Patient</th>
+                      <th className="pb-3 font-medium">Email</th>
+                      <th className="pb-3 font-medium">Registered</th>
+                      <th className="pb-3 font-medium">Account Status</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filteredPatients.map((patient) => (
+                      <tr
+                        key={patient.id}
+                        onClick={() => handleViewPatient(patient.id)}
+                        className="border-b border-slate-800/50 hover:bg-slate-900/50 cursor-pointer"
+                      >
+                        <td className="py-4 font-medium text-white">
+                          {patient.full_name || 'Unnamed patient'}
+                        </td>
+                        <td className="py-4 text-slate-300">{patient.email}</td>
+                        <td className="py-4 text-slate-400">
+                          {formatRelativeTime(patient.created_at)}
+                        </td>
+                        <td className="py-4">
+                          <span
+                            className={cn(
+                              'status-chip',
+                              getStatusColor(patient.is_active ? 'active' : 'inactive')
+                            )}
+                          >
+                            {patient.is_active ? 'Active' : 'Inactive'}
+                          </span>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              {filteredPatients.length === 0 && !patientLoadError && (
+                <div className="text-center py-12 text-slate-400">
+                  <Search className="w-12 h-12 mx-auto mb-4 text-slate-600" />
+                  <p>
+                    {searchQuery
+                      ? `No patients found matching "${searchQuery}".`
+                      : 'No patients are currently assigned to you.'}
+                  </p>
+                </div>
+              )}
+            </Card>
+          )}
+        </>
+      )}
       {activeTab === 'notes' && (
         <Card>
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6">

@@ -9,6 +9,7 @@ from app.api.v1.routes import (
     conversations,
     documents,
     medications,
+    patients,
     system,
 )
 
@@ -29,4 +30,10 @@ api_router.include_router(
     appointments.router,
     prefix="/appointments",
     tags=["appointments"],
+)
+
+api_router.include_router(
+    patients.router,
+    prefix="/patients",
+    tags=["patients"],
 )

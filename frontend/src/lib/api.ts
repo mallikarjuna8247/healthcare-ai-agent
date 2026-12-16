@@ -76,6 +76,29 @@ export interface Appointment {
   updated_at: string;
 }
 
+// Patients
+
+export interface Patient {
+  id: string;
+  full_name: string | null;
+  email: string;
+  is_active: boolean;
+  created_at: string;
+}
+
+export interface PatientAppointment {
+  id: string;
+  appointment_date: string;
+  appointment_time: string;
+  reason: string;
+  status: AppointmentStatus;
+  created_at: string;
+}
+
+export interface PatientDetail extends Patient {
+  appointments: PatientAppointment[];
+}
+
 export interface AppointmentCreate {
   appointment_date: string;
   appointment_time: string;
@@ -518,6 +541,16 @@ async updateAppointmentStatus(
     method: 'PATCH',
     body: JSON.stringify({ status }),
   });
+}
+
+// Patients
+
+async listPatients(): Promise<Patient[]> {
+  return this.request<Patient[]>('/patients');
+}
+
+async getPatient(id: string): Promise<PatientDetail> {
+  return this.request<PatientDetail>(`/patients/${id}`);
 }
 
   
