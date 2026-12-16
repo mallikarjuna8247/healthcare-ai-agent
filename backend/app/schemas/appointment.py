@@ -3,7 +3,7 @@
 from datetime import date, datetime, time
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import AliasPath, BaseModel, ConfigDict, Field, model_validator
 
 from app.models.appointment import AppointmentStatus
 
@@ -73,6 +73,10 @@ class AppointmentResponse(BaseModel):
 
     id: UUID
     patient_id: UUID
+    patient_name: str | None = Field(
+        default=None,
+        validation_alias=AliasPath("patient", "full_name"),
+    )
     organization_id: UUID | None
     doctor_id: UUID | None
     appointment_date: date
