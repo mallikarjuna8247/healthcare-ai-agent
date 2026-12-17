@@ -15,6 +15,7 @@ import {
   type Appointment,
   type AppointmentCreate,
   type AppointmentStatus,
+  type Doctor,
 } from '../lib/api';
 
 const statusLabels: Record<AppointmentStatus, string> = {
@@ -68,6 +69,8 @@ function formatTime(value: string) {
 
 export function AppointmentsPage() {
   const [appointments, setAppointments] = useState<Appointment[]>([]);
+  const [doctors, setDoctors] = useState<Doctor[]>([]);
+  const [doctorsLoading, setDoctorsLoading] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [cancellingId, setCancellingId] = useState<string | null>(null);
@@ -129,14 +132,30 @@ export function AppointmentsPage() {
     (item) => item.status === 'completed'
   ).length;
 
-  function openCreateForm() {
+  async function openCreateForm() {
     setForm({
       ...initialForm,
       appointment_date: getLocalDate(),
+      doctor_id: '',
     });
+
     setError('');
     setSuccess('');
     setShowForm(true);
+    setDoctorsLoading(true);
+
+    try {
+      const data = await api.listDoctors();
+      setDoctors(data);
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'Unable to load doctors.'
+      );
+    } finally {
+      setDoctorsLoading(false);
+    }
   }
 
   function closeForm() {
@@ -168,6 +187,7 @@ export function AppointmentsPage() {
       appointment_time: form.appointment_time,
       reason: form.reason.trim(),
       notes: form.notes?.trim() || null,
+      doctor_id: form.doctor_id || null,
     };
 
     try {
@@ -239,7 +259,7 @@ export function AppointmentsPage() {
           </button>
 
           <button
-            onClick={openCreateForm}
+            onClick={() => void openCreateForm()}
             className="flex items-center gap-2 rounded-lg bg-sky-500 px-4 py-3 font-semibold text-white hover:bg-sky-600"
           >
             <Plus size={18} />
@@ -308,6 +328,36 @@ export function AppointmentsPage() {
             >
               <X size={20} />
             </button>
+          </div>
+
+          <div className="md:col-span-2">
+            <FormField label="Select Doctor">
+              <select
+                value={form.doctor_id ?? ''}
+                onChange={(e) =>
+                  updateField('doctor_id', e.target.value)
+                }
+                disabled={doctorsLoading}
+                className="form-input"
+              >
+                <option value="">
+                  {doctorsLoading
+                    ? 'Loading doctors...'
+                    : 'No doctor selected'}
+                </option>
+
+                {doctors.map((doctor) => (
+                  <option key={doctor.id} value={doctor.id}>
+                    {doctor.full_name || doctor.email}
+                  </option>
+                ))}
+              </select>
+
+              <p className="mt-2 text-xs text-slate-400">
+                You can select a doctor now or leave this unassigned
+                for hospital administration.
+              </p>
+            </FormField>
           </div>
 
           <form onSubmit={handleSubmit}>
@@ -470,7 +520,13 @@ export function AppointmentsPage() {
                     </p>
 
                     <p className="mt-1 text-sm text-slate-400">
-                      Doctor: {appointment.doctor_id || 'Not assigned'}
+                      Doctor:{' '}
+                      {doctors.find(
+                        (doctor) => doctor.id === appointment.doctor_id
+                      )?.full_name ||
+                        (appointment.doctor_id
+                          ? 'Assigned doctor'
+                          : 'Not assigned')}
                     </p>
 
                     {appointment.notes && (

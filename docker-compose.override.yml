@@ -31,9 +31,6 @@ services:
       - DEBUG=true
       - APP_ENV=development
       # AWS LocalStack for local AWS services
-      - AWS_ENDPOINT_URL=http://localstack:4566
-      - AWS_ACCESS_KEY_ID=test
-      - AWS_SECRET_ACCESS_KEY=test
       - AWS_REGION=us-east-1
       - CELERY_BROKER_URL=redis://redis:6379/0
       - CELERY_RESULT_BACKEND=redis://redis:6379/0
@@ -64,13 +61,14 @@ services:
     #   - --reload
 
   # LocalStack for local AWS services (S3, Bedrock mock, etc.)
+    # LocalStack for local AWS services (S3, Bedrock mock, etc.)
   localstack:
     image: localstack/localstack:latest
     container_name: healthcare-ai-localstack
     restart: unless-stopped
     ports:
-      - "4566:4566"            # LocalStack gateway
-      - "4510-4559:4510-4559"  # External services port range
+      - "4566:4566"
+      - "4510-4559:4510-4559"
     environment:
       - SERVICES=s3,bedrock,secretsmanager,ssm
       - DEBUG=1
@@ -79,7 +77,6 @@ services:
       - AWS_SECRET_ACCESS_KEY=test
       - AWS_DEFAULT_REGION=us-east-1
     volumes:
-      - localstack_data:/var/lib/localstack
       - /var/run/docker.sock:/var/run/docker.sock
       - ./localstack/init-aws.sh:/etc/localstack/init/ready.d/init-aws.sh:ro
     healthcheck:
@@ -135,9 +132,6 @@ services:
       - DATABASE_URL=postgresql+asyncpg://healthcare_user:healthcare_dev_password@db:5432/healthcare_db
       - CELERY_BROKER_URL=redis://redis:6379/0
       - CELERY_RESULT_BACKEND=redis://redis:6379/0
-      - AWS_ENDPOINT_URL=http://localstack:4566
-      - AWS_ACCESS_KEY_ID=test
-      - AWS_SECRET_ACCESS_KEY=test
       - AWS_REGION=us-east-1
     volumes:
       - ./backend/app:/app/app
@@ -197,7 +191,6 @@ services:
 
 volumes:
   healthcare_postgres_data:
-  localstack_data:
   mailhog_data:
   redis_data:
   celery_beat_data:

@@ -31,6 +31,8 @@ from app.models import (
     AuditLog,
     Medication,
     Appointment,
+    ClinicalNote,
+    ClinicalNoteType,
 )
 
 # this is the Alembic Config object

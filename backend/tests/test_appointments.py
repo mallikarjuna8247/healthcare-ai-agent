@@ -321,3 +321,71 @@ async def test_assigned_doctor_can_confirm_appointment(
 
     assert response.status_code == 200
     assert response.json()["status"] == AppointmentStatus.CONFIRMED.value
+
+
+
+@pytest.mark.asyncio
+async def test_patient_can_create_appointment_with_doctor(
+    client, patient_headers, doctor
+):
+    payload = appointment_payload()
+    payload["doctor_id"] = str(doctor.id)
+
+    response = await client.post(
+        "/api/v1/appointments",
+        json=payload,
+        headers=patient_headers,
+    )
+
+    assert response.status_code == 201
+    assert response.json()["doctor_id"] == str(doctor.id)
+
+
+@pytest.mark.asyncio
+async def test_patient_cannot_select_doctor_from_another_org(
+    client, patient_headers, db_session
+):
+    other_org = Organization(
+        name="Other Hospital",
+        slug=f"other-{uuid4().hex[:10]}",
+    )
+    db_session.add(other_org)
+    await db_session.flush()
+
+    other_doctor = User(
+        email=f"other_doctor_{uuid4().hex[:10]}@example.test",
+        hashed_password="not-used",
+        role=Role.DOCTOR,
+        organization_id=other_org.id,
+        is_active=True,
+        is_verified=True,
+    )
+    db_session.add(other_doctor)
+    await db_session.flush()
+
+    payload = appointment_payload()
+    payload["doctor_id"] = str(other_doctor.id)
+
+    response = await client.post(
+        "/api/v1/appointments",
+        json=payload,
+        headers=patient_headers,
+    )
+
+    assert response.status_code == 403
+
+
+@pytest.mark.asyncio
+async def test_patient_can_list_organization_doctors(
+    client, patient_headers, doctor
+):
+    response = await client.get(
+        "/api/v1/doctors",
+        headers=patient_headers,
+    )
+
+    assert response.status_code == 200
+
+    doctors = response.json()
+    assert any(item["id"] == str(doctor.id) for item in doctors)
+

@@ -6,6 +6,7 @@ from app.models.document import Document, DocumentStatus, DocumentChunk
 from app.models.audit import AuditLog
 from app.models.medication import Medication, MedicationStatus
 from app.models.appointment import Appointment, AppointmentStatus
+from app.models.clinical_note import ClinicalNote, ClinicalNoteType
 
 __all__ = [
     "User",
@@ -22,4 +23,6 @@ __all__ = [
     "MedicationStatus",
     "Appointment",
     "AppointmentStatus",
+    "ClinicalNote",
+    "ClinicalNoteType",
 ]

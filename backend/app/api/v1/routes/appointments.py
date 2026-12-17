@@ -76,6 +76,7 @@ async def get_accessible_appointment(
     return appointment
 
 
+
 @router.post(
     "",
     response_model=AppointmentResponse,
@@ -94,10 +95,42 @@ async def create_appointment(
             detail="Only patients can request appointments",
         )
 
+    doctor_id = None
+
+    if appointment_data.doctor_id is not None:
+        if current_user.organization_id is None:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Patient is not associated with an organization",
+            )
+
+        doctor_result = await db.execute(
+            select(User).where(User.id == appointment_data.doctor_id)
+        )
+        doctor = doctor_result.scalar_one_or_none()
+
+        if (
+            doctor is None
+            or doctor.role != Role.DOCTOR
+            or not doctor.is_active
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Active doctor not found",
+            )
+
+        if doctor.organization_id != current_user.organization_id:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Doctor must belong to the patient's organization",
+            )
+
+        doctor_id = doctor.id
+
     appointment = Appointment(
         patient_id=current_user.id,
         organization_id=current_user.organization_id,
-        doctor_id=None,
+        doctor_id=doctor_id,
         appointment_date=appointment_data.appointment_date,
         appointment_time=appointment_data.appointment_time,
         reason=appointment_data.reason,
@@ -110,7 +143,6 @@ async def create_appointment(
     await db.refresh(appointment)
 
     return AppointmentResponse.model_validate(appointment)
-
 
 @router.get(
     "",

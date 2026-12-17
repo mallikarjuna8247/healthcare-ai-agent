@@ -7,6 +7,13 @@ from pydantic import AliasPath, BaseModel, ConfigDict, Field, model_validator
 
 from app.models.appointment import AppointmentStatus
 
+class DoctorListResponse(BaseModel):
+    """Doctor details available for appointment booking."""
+
+    id: UUID
+    full_name: str | None
+    email: str
+
 
 class AppointmentCreate(BaseModel):
     """Request schema for creating an appointment."""
@@ -15,6 +22,7 @@ class AppointmentCreate(BaseModel):
     appointment_time: time
     reason: str = Field(..., min_length=1, max_length=500)
     notes: str | None = None
+    doctor_id: UUID | None = None
 
     @model_validator(mode="after")
     def validate_appointment_date(self):

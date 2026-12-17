@@ -86,6 +86,12 @@ export interface Patient {
   created_at: string;
 }
 
+export interface Doctor {
+  id: string;
+  full_name: string | null;
+  email: string;
+}
+
 export interface PatientAppointment {
   id: string;
   appointment_date: string;
@@ -99,11 +105,38 @@ export interface PatientDetail extends Patient {
   appointments: PatientAppointment[];
 }
 
+// Clinical Notes
+
+export type ClinicalNoteType =
+  | 'progress'
+  | 'discharge'
+  | 'consultation'
+  | 'procedure';
+
+export interface ClinicalNote {
+  id: string;
+  patient_id: string;
+  doctor_id: string;
+  organization_id: string;
+  patient_name: string;
+  doctor_name: string;
+  note_type: ClinicalNoteType;
+  content: string;
+  created_at: string;
+}
+
+export interface ClinicalNoteCreate {
+  patient_id: string;
+  note_type: ClinicalNoteType;
+  content: string;
+}
+
 export interface AppointmentCreate {
   appointment_date: string;
   appointment_time: string;
   reason: string;
   notes?: string | null;
+  doctor_id?: string | null;
 }
 
 export interface AppointmentUpdate {
@@ -482,6 +515,10 @@ private async request<T>(
     });
   }
 
+  async listDoctors(): Promise<Doctor[]> {
+    return this.request<Doctor[]>('/doctors');
+  }
+
   // Appointments
 
 async listAppointments(params?: {
@@ -551,6 +588,43 @@ async listPatients(): Promise<Patient[]> {
 
 async getPatient(id: string): Promise<PatientDetail> {
   return this.request<PatientDetail>(`/patients/${id}`);
+}
+
+// Clinical Notes
+
+async listClinicalNotes(params?: {
+  patient_id?: string;
+  skip?: number;
+  limit?: number;
+}): Promise<ClinicalNote[]> {
+  const searchParams = new URLSearchParams();
+
+  if (params?.patient_id) {
+    searchParams.set('patient_id', params.patient_id);
+  }
+
+  if (params?.skip !== undefined) {
+    searchParams.set('skip', params.skip.toString());
+  }
+
+  if (params?.limit !== undefined) {
+    searchParams.set('limit', params.limit.toString());
+  }
+
+  const query = searchParams.toString()
+    ? `?${searchParams.toString()}`
+    : '';
+
+  return this.request<ClinicalNote[]>(`/clinical-notes${query}`);
+}
+
+async createClinicalNote(
+  data: ClinicalNoteCreate
+): Promise<ClinicalNote> {
+  return this.request<ClinicalNote>('/clinical-notes', {
+    method: 'POST',
+    body: JSON.stringify(data),
+  });
 }
 
   

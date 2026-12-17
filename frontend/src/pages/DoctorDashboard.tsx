@@ -2,7 +2,8 @@ import { useState, useEffect } from 'react';
 import { useAuth } from '../contexts/AuthContext';
 import { Card, CardHeader } from '../components/ui/Card';
 import { Button } from '../components/ui/Button';
-import { Input } from '../components/ui/Input';
+import { Input, Select, Textarea } from '../components/ui/Input';
+import { Modal } from '../components/ui/Modal';
 import { LoadingSkeleton } from '../components/ui/LoadingSpinner';
 import { cn, formatRelativeTime, getStatusColor } from '../lib/utils';
 import {
@@ -24,18 +25,10 @@ import {
   type Appointment,
   type Patient,
   type PatientDetail,
+  type ClinicalNote,
+  type ClinicalNoteType,
 } from '../lib/api';
 
-
-interface ClinicalNote {
-  id: string;
-  patient_id: string;
-  patient_name: string;
-  type: 'progress' | 'discharge' | 'consultation' | 'procedure';
-  content: string;
-  created_at: string;
-  author: string;
-}
 
 interface LiteratureResult {
   id: string;
@@ -57,6 +50,13 @@ export function DoctorDashboard() {
   const [patientDetailLoading, setPatientDetailLoading] = useState(false);
   const [patientDetailError, setPatientDetailError] = useState<string | null>(null);
   const [notes, setNotes] = useState<ClinicalNote[]>([]);
+  const [notesLoadError, setNotesLoadError] = useState<string | null>(null);
+  const [isNoteModalOpen, setIsNoteModalOpen] = useState(false);
+  const [notePatientId, setNotePatientId] = useState('');
+  const [noteType, setNoteType] = useState<ClinicalNoteType>('progress');
+  const [noteContent, setNoteContent] = useState('');
+  const [noteSaving, setNoteSaving] = useState(false);
+  const [noteCreateError, setNoteCreateError] = useState<string | null>(null);
   const [literature, setLiterature] = useState<LiteratureResult[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
@@ -67,27 +67,7 @@ export function DoctorDashboard() {
   useEffect(() => {
     let isMounted = true;
 
-    const mockNotes: ClinicalNote[] = [
-      {
-        id: '1',
-        patient_id: '1',
-        patient_name: 'Maria Rodriguez',
-        type: 'progress',
-        content: 'Patient presents for routine follow-up. BP 138/82, HR 72. HbA1c 7.2%. Continue current regimen. Adjust metformin to 1000mg BID. Follow up in 3 months.',
-        created_at: '2025-11-28T10:30:00Z',
-        author: 'Dr. Sarah Chen',
-      },
-      {
-        id: '2',
-        patient_id: '2',
-        patient_name: 'James Patterson',
-        type: 'progress',
-        content: 'AF follow-up. Rhythm controlled on apixaban 5mg BID. Echo shows EF 45%. Continue current management. Cardiology follow-up in 6 weeks.',
-        created_at: '2025-11-25T14:15:00Z',
-        author: 'Dr. Sarah Chen',
-      },
-    ];
-
+    
     const mockLiterature: LiteratureResult[] = [
       {
         id: '1',
@@ -111,7 +91,6 @@ export function DoctorDashboard() {
       },
     ];
 
-    setNotes(mockNotes);
     setLiterature(mockLiterature);
 
     const loadPatients = async () => {
@@ -137,12 +116,32 @@ export function DoctorDashboard() {
       }
     };
 
+    
     loadPatients();
+    void loadClinicalNotes();
 
     return () => {
       isMounted = false;
     };
   }, []);
+
+  const loadClinicalNotes = async () => {
+    try {
+      setNotesLoadError(null);
+
+      const data = await api.listClinicalNotes({ limit: 100 });
+
+      setNotes(data);
+    } catch (error) {
+      console.error('Failed to load clinical notes:', error);
+
+      setNotesLoadError(
+        error instanceof Error
+          ? error.message
+          : 'Failed to load clinical notes.'
+      );
+    }
+  };
 
   useEffect(() => {
     let isMounted = true;
@@ -205,6 +204,72 @@ export function DoctorDashboard() {
     }
   };
 
+  const handleCreateClinicalNote = async (
+    event: React.FormEvent<HTMLFormElement>
+  ) => {
+    event.preventDefault();
+
+    if (!notePatientId) {
+      setNoteCreateError('Please select a patient.');
+      return;
+    }
+
+    if (!noteContent.trim()) {
+      setNoteCreateError('Please enter the clinical note.');
+      return;
+    }
+
+    try {
+      setNoteSaving(true);
+      setNoteCreateError(null);
+
+      await api.createClinicalNote({
+        patient_id: notePatientId,
+        note_type: noteType,
+        content: noteContent.trim(),
+      });
+
+      await loadClinicalNotes();
+
+      setIsNoteModalOpen(false);
+      setNotePatientId('');
+      setNoteType('progress');
+      setNoteContent('');
+    } catch (error) {
+      console.error('Failed to create clinical note:', error);
+
+      setNoteCreateError(
+        error instanceof Error
+          ? error.message
+          : 'Failed to create clinical note.'
+      );
+    } finally {
+      setNoteSaving(false);
+    }
+  };
+
+  const handleRefresh = async () => {
+    setPatientLoadError(null);
+    setNotesLoadError(null);
+
+    try {
+      const [patientData] = await Promise.all([
+        api.listPatients(),
+        loadClinicalNotes(),
+      ]);
+
+      setPatients(patientData);
+    } catch (error) {
+      console.error('Failed to refresh dashboard:', error);
+
+      setPatientLoadError(
+        error instanceof Error
+          ? error.message
+          : 'Failed to refresh dashboard.'
+      );
+    }
+  };
+
   const filteredPatients = patients.filter((patient) => {
     const query = searchQuery.toLowerCase();
 
@@ -242,8 +307,19 @@ export function DoctorDashboard() {
           <p className="text-slate-400 mt-1">Welcome back, Dr. {user?.full_name?.split(' ').pop() || 'Chen'}</p>
         </div>
         <div className="flex items-center gap-3">
-          <Button variant="ghost" size="sm">Refresh</Button>
-          <Button variant="emerald" icon={<Plus className="w-4 h-4" />}>New Note</Button>
+          <Button variant="ghost" size="sm" onClick={handleRefresh}>
+            Refresh
+          </Button>
+          <Button
+            variant="emerald"
+            icon={<Plus className="w-4 h-4" />}
+            onClick={() => {
+              setNoteCreateError(null);
+              setIsNoteModalOpen(true);
+            }}
+          >
+            New Note
+          </Button>
         </div>
       </div>
 
@@ -418,10 +494,10 @@ export function DoctorDashboard() {
                     <div className="flex items-start justify-between gap-4">
                       <div className="flex-1">
                         <p className="font-medium text-white">{note.patient_name}</p>
-                        <p className="text-sm text-slate-400">{note.type.charAt(0).toUpperCase() + note.type.slice(1)} Note • {formatRelativeTime(note.created_at)}</p>
+                        <p className="text-sm text-slate-400">{note.note_type.charAt(0).toUpperCase() + note.note_type.slice(1)} Note • {formatRelativeTime(note.created_at)}</p>
                         <p className="text-sm text-slate-300 mt-1 line-clamp-2">{note.content}</p>
                       </div>
-                      <span className={cn('status-chip', getStatusColor(note.type))}>{note.type}</span>
+                      <span className={cn('status-chip', getStatusColor(note.note_type))}>{note.note_type}</span>
                     </div>
                   </div>
                 ))}
@@ -686,17 +762,38 @@ export function DoctorDashboard() {
         <Card>
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6">
             <CardHeader title="Clinical Notes" subtitle={`${notes.length} notes`} />
-            <Button variant="emerald" icon={<Plus className="w-4 h-4" />}>New Note</Button>
+            <Button
+              variant="emerald"
+              icon={<Plus className="w-4 h-4" />}
+              onClick={() => {
+                setNoteCreateError(null);
+                setIsNoteModalOpen(true);
+              }}
+            >
+              New Note
+            </Button>
           </div>
+          {notesLoadError && (
+            <p className="text-sm text-red-400 mb-4" role="alert">
+              {notesLoadError}
+            </p>
+          )}
+
+          {notes.length === 0 && !notesLoadError && (
+            <p className="text-center text-slate-400 py-8">
+              No clinical notes available. Create your first clinical note.
+            </p>
+          )}
+
           <div className="space-y-3">
             {notes.map((note) => (
               <div key={note.id} className="glass-panel p-4 rounded-lg">
                 <div className="flex items-start justify-between gap-4">
                   <div className="flex-1">
                     <div className="flex items-center gap-3 mb-2">
-                      <span className={cn('status-chip', getStatusColor(note.type))}>{note.type}</span>
+                      <span className={cn('status-chip', getStatusColor(note.note_type))}>{note.note_type}</span>
                       <span className="text-sm text-slate-400">{formatRelativeTime(note.created_at)}</span>
-                      <span className="text-sm text-slate-500">by {note.author}</span>
+                      <span className="text-sm text-slate-500">by {note.doctor_name}</span>
                     </div>
                     <p className="font-medium text-white">{note.patient_name}</p>
                     <p className="text-slate-300 mt-1">{note.content}</p>
@@ -797,7 +894,81 @@ export function DoctorDashboard() {
           </Card>
         </div>
       )}
+
+      <Modal
+        isOpen={isNoteModalOpen}
+        onClose={() => {
+          if (!noteSaving) {
+            setIsNoteModalOpen(false);
+            setNoteCreateError(null);
+          }
+        }}
+        title="Create Clinical Note"
+        size="lg"
+      >
+        <form onSubmit={handleCreateClinicalNote} className="space-y-5">
+          {noteCreateError && (
+            <p className="text-sm text-red-400" role="alert">
+              {noteCreateError}
+            </p>
+          )}
+
+          <Select
+            label="Select Patient"
+            value={notePatientId}
+            onChange={(event) => setNotePatientId(event.target.value)}
+            options={[
+              { value: '', label: 'Choose a patient' },
+              ...patients.map((patient) => ({
+                value: patient.id,
+                label: patient.full_name || patient.email,
+              })),
+            ]}
+          />
+
+          <Select
+            label="Note Type"
+            value={noteType}
+            onChange={(event) =>
+              setNoteType(event.target.value as ClinicalNoteType)
+            }
+            options={[
+              { value: 'progress', label: 'Progress Note' },
+              { value: 'discharge', label: 'Discharge Note' },
+              { value: 'consultation', label: 'Consultation Note' },
+              { value: 'procedure', label: 'Procedure Note' },
+            ]}
+          />
+
+          <Textarea
+            label="Clinical Note"
+            placeholder="Enter clinical observations, assessment, and plan..."
+            value={noteContent}
+            onChange={(event) => setNoteContent(event.target.value)}
+            rows={7}
+          />
+
+          <div className="flex justify-end gap-3">
+            <Button
+              type="button"
+              variant="ghost"
+              disabled={noteSaving}
+              onClick={() => setIsNoteModalOpen(false)}
+            >
+              Cancel
+            </Button>
+
+            <Button
+              type="submit"
+              variant="emerald"
+              loading={noteSaving}
+              disabled={noteSaving || patients.length === 0}
+            >
+              Save Clinical Note
+            </Button>
+          </div>
+        </form>
+      </Modal>
     </div>
   );
 }
-
