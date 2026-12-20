@@ -101,6 +101,7 @@ class User(Base):
     )
     documents: Mapped[list["Document"]] = relationship(
         back_populates="uploaded_by_user",
+        foreign_keys="Document.uploaded_by_user_id",
         lazy="selectin",
     )
     audit_logs: Mapped[list["AuditLog"]] = relationship(

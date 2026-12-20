@@ -1,0 +1,6 @@
+﻿{
+    "patient_id":  "13f492f4-578d-4fc4-b16d-49421368df46",
+    "message":  "What are the patient\u0027s blood pressure, heart rate, temperature, and oxygen saturation from the latest wellness consultation?",
+    "agent_type":  "doctor_assistant",
+    "stream":  true
+}

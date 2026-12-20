@@ -26,6 +26,7 @@ class DocumentResponse(BaseModel):
     id: UUID
     uploaded_by_user_id: UUID
     organization_id: UUID | None
+    patient_id: UUID | None
     filename: str
     original_filename: str
     content_type: str

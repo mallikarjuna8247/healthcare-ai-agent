@@ -27,6 +27,7 @@ class AgentState(MessagesState):
     user_id: UUID | None
     user_role: str | None
     organization_id: UUID | None
+    patient_id: UUID | None
 
     # Conversation context
     conversation_id: UUID | None

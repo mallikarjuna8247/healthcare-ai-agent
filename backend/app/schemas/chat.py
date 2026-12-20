@@ -12,6 +12,7 @@ class ChatRequest(BaseModel):
     message: str = Field(..., min_length=1, max_length=10000)
     conversation_id: UUID | None = None
     agent_type: str | None = Field(None, max_length=50)
+    patient_id: UUID | None = None
     stream: bool = True
     metadata: dict[str, Any] = Field(default_factory=dict)
 

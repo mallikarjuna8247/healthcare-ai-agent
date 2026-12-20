@@ -18,6 +18,7 @@ class VectorStoreService:
     def __init__(self):
         self.embedding_service = get_embedding_service()
 
+    
     async def add_chunks(
         self,
         document_id: UUID,
@@ -25,6 +26,7 @@ class VectorStoreService:
         session: AsyncSession | None = None,
     ) -> int:
         """Add document chunks with embeddings to vector store."""
+
         if not chunks:
             return 0
 
@@ -32,27 +34,42 @@ class VectorStoreService:
         texts = [chunk["content"] for chunk in chunks]
         embeddings = await self.embedding_service.embed_documents(texts)
 
+        # Validate embedding count before inserting chunks
+        if len(embeddings) != len(chunks):
+            raise ValueError(
+                f"Embedding count mismatch: expected {len(chunks)}, "
+                f"received {len(embeddings)}"
+            )
+
         # Insert chunks
         inserted = 0
+
         for i, (chunk, embedding) in enumerate(zip(chunks, embeddings)):
             chunk_obj = DocumentChunk(
                 document_id=document_id,
                 chunk_index=chunk.get("chunk_index", i),
                 content=chunk["content"],
-                token_count=chunk.get("token_count", len(chunk["content"].split())),
+                token_count=chunk.get(
+                    "token_count",
+                    len(chunk["content"].split()),
+                ),
                 embedding=embedding,
                 meta=chunk.get("metadata", {}),
             )
+
             if session:
                 session.add(chunk_obj)
             else:
                 async with AsyncSessionLocal() as s:
                     s.add(chunk_obj)
                     await s.commit()
+
             inserted += 1
 
         return inserted
 
+
+    
     
     async def similarity_search(
         self,
@@ -61,12 +78,31 @@ class VectorStoreService:
         document_type: str | None = None,
         specialty: str | None = None,
         organization_id: UUID | None = None,
+        patient_id: UUID | None = None,
     ) -> list[dict[str, Any]]:
-        """Perform vector similarity search."""
+        """Perform patient-scoped vector similarity search."""
+
+        # Fail closed before generating embeddings or querying the database.
+        if patient_id is None:
+            raise ValueError(
+                "Patient context is required for medical document retrieval."
+            )
+
         query_embedding = await self.embedding_service.embed_query(query)
 
-        filters = []
-        params = {"query_embedding": query_embedding, "k": k}
+        filters = [
+            "d.patient_id = :patient_id",
+            "d.organization_id IS NOT DISTINCT FROM :organization_id",
+        ]
+
+        params = {
+            "query_embedding": query_embedding,
+            "k": k,
+            "patient_id": str(patient_id),
+            "organization_id": (
+                str(organization_id) if organization_id is not None else None
+            ),
+        }
 
         if document_type:
             filters.append("d.document_type = :document_type")
@@ -76,11 +112,7 @@ class VectorStoreService:
             filters.append("d.specialty = :specialty")
             params["specialty"] = specialty
 
-        if organization_id:
-            filters.append("d.organization_id = :organization_id")
-            params["organization_id"] = str(organization_id)
-
-        filter_sql = " AND ".join(filters) if filters else "true"
+        filter_sql = " AND ".join(filters)
 
         sql = f"""
             SELECT
@@ -112,6 +144,7 @@ class VectorStoreService:
             rows = result.fetchall()
 
         documents = []
+
         for row in rows:
             documents.append({
                 "chunk_id": str(row.chunk_id),
@@ -129,6 +162,8 @@ class VectorStoreService:
         return documents
 
 
+
+    
     async def hybrid_search(
         self,
         query: str,
@@ -137,13 +172,26 @@ class VectorStoreService:
         specialty: str | None = None,
         organization_id: UUID | None = None,
         keyword_weight: float = 0.3,
+        patient_id: UUID | None = None,
     ) -> list[dict[str, Any]]:
-        """Perform hybrid search (vector + keyword/BM25)."""
-        # For now, fall back to vector search
-        # In production, implement with pg_trgm or paradedb for BM25
+        """Perform patient-scoped hybrid search."""
+
+        if patient_id is None:
+            raise ValueError(
+                "Patient context is required for medical document retrieval."
+            )
+
+        # Currently falls back to vector similarity search.
+        # Future keyword/BM25 retrieval must use the same patient scope.
         return await self.similarity_search(
-            query, k, document_type, specialty, organization_id
+            query=query,
+            k=k,
+            document_type=document_type,
+            specialty=specialty,
+            organization_id=organization_id,
+            patient_id=patient_id,
         )
+
 
     async def delete_document_chunks(self, document_id: UUID) -> int:
         """Delete all chunks for a document."""

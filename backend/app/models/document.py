@@ -49,6 +49,13 @@ class Document(Base):
         nullable=False,
         index=True,
     )
+
+    patient_id: Mapped[UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("users.id", ondelete="SET NULL"),
+        nullable=True,
+        index=False,
+    )
     organization_id: Mapped[UUID | None] = mapped_column(
         UUID(as_uuid=True),
         ForeignKey("organizations.id", ondelete="SET NULL"),
@@ -104,7 +111,11 @@ class Document(Base):
     )
 
     # Relationships
-    uploaded_by_user: Mapped["User"] = relationship(back_populates="documents", lazy="selectin")
+    uploaded_by_user: Mapped["User"] = relationship(
+        back_populates="documents",
+        foreign_keys=[uploaded_by_user_id],
+        lazy="selectin",
+    )
     chunks: Mapped[list["DocumentChunk"]] = relationship(
         back_populates="document",
         lazy="selectin",
@@ -115,6 +126,7 @@ class Document(Base):
         Index("ix_documents_org_status", "organization_id", "status"),
         Index("ix_documents_user_created", "uploaded_by_user_id", "created_at"),
         Index("ix_documents_type_specialty", "document_type", "specialty"),
+        Index("ix_documents_patient_status", "patient_id", "status"),
     )
 
 

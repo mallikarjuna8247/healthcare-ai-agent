@@ -18,13 +18,26 @@ class Settings(BaseSettings):
 
     AWS_PROFILE: str = "default"
 
+    # Legacy LLM configuration (retain for backward compatibility)
     LLM_PROVIDER: str = "bedrock"
+    LLM_MODEL_ID: str = ""
 
+    # Ollama configuration
     OLLAMA_BASE_URL: str = "http://host.docker.internal:11434"
 
-    EMBEDDING_PROVIDER: str = "bedrock"
+    # Patient AI configuration
+    PATIENT_LLM_PROVIDER: str = "ollama"
+    PATIENT_LLM_MODEL_ID: str = "qwen3:8b"
 
-    LLM_MODEL_ID: str = ""
+    # Doctor AI configuration
+    DOCTOR_LLM_PROVIDER: str = "groq"
+    DOCTOR_LLM_MODEL_ID: str = "openai/gpt-oss-120b"
+
+    # GroqCloud configuration
+    GROQ_API_KEY: str = ""
+
+    # Embedding configuration
+    EMBEDDING_PROVIDER: str = "bedrock"
 
     EMBEDDING_MODEL_ID: str = (
         "amazon.titan-embed-text-v2:0"

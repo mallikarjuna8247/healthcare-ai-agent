@@ -54,6 +54,7 @@ class PatientAssistantAgent:
             temperature=self.config.temperature,
             max_tokens=self.config.max_tokens,
             streaming=self.config.enable_streaming,
+            role="patient",
         )
 
     def _build_graph(self) -> StateGraph:

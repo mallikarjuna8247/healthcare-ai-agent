@@ -1,0 +1,21 @@
+﻿SYNTHETIC MEDICAL RECORD - TEST DATA ONLY
+
+Patient: Demo Patient
+Record Type: Routine Wellness Consultation
+Encounter Date: 2026-12-20
+
+Clinical Observations:
+- Blood Pressure: 118/78 mmHg
+- Heart Rate: 74 bpm
+- Temperature: 36.7 C
+- Oxygen Saturation: 98%
+
+Clinical Assessment:
+Patient reports occasional mild headaches and fatigue.
+No emergency symptoms reported.
+Routine wellness assessment completed.
+
+Recommendations:
+- Maintain adequate hydration.
+- Maintain regular sleep.
+- Follow up for routine clinical review.

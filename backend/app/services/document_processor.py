@@ -78,27 +78,42 @@ class DocumentProcessor:
         else:
             raise ValueError(f"Unsupported content type: {content_type}")
 
-    def chunk_text(self, text: str, metadata: dict[str, Any] | None = None) -> list[dict[str, Any]]:
+    
+
+    def chunk_text(
+        self,
+        text: str,
+        metadata: dict[str, Any] | None = None,
+    ) -> list[dict[str, Any]]:
         """Split text into overlapping chunks."""
+
         if metadata is None:
             metadata = {}
 
-        # Simple token-based chunking (approximate)
         words = text.split()
         chunks = []
 
-        for i in range(0, len(words), self.chunk_size - self.chunk_overlap):
-            chunk_words = words[i:i + self.chunk_size]
+        step = self.chunk_size - self.chunk_overlap
+
+        for i in range(0, len(words), step):
+            end_word = min(i + self.chunk_size, len(words))
+
+            # Avoid creating a final chunk entirely covered
+            # by the previous chunk.
+            if chunks and end_word <= chunks[-1]["metadata"]["end_word"]:
+                break
+
+            chunk_words = words[i:end_word]
             chunk_text = " ".join(chunk_words)
 
-            if len(chunk_text.strip()) < 50:  # Skip very small chunks
+            if len(chunk_text.strip()) < 50:
                 continue
 
             chunk_metadata = metadata.copy()
             chunk_metadata.update({
                 "chunk_index": len(chunks),
                 "start_word": i,
-                "end_word": min(i + self.chunk_size, len(words)),
+                "end_word": end_word,
             })
 
             chunks.append({
@@ -108,6 +123,7 @@ class DocumentProcessor:
             })
 
         return chunks
+
 
     async def process_document(
         self,
@@ -171,9 +187,21 @@ class DocumentProcessor:
                 }
 
             except Exception as e:
-                document.status = DocumentStatus.FAILED
-                document.error_message = str(e)
-                await session.commit()
+                # Roll back any uncommitted changes, including partial
+                # DocumentChunk inserts.
+                await session.rollback()
+
+                # Reload the document because rollback may expire ORM objects.
+                result = await session.execute(
+                    select(Document).where(Document.id == document_id)
+                )
+                failed_document = result.scalar_one_or_none()
+
+                if failed_document:
+                    failed_document.status = DocumentStatus.FAILED
+                    failed_document.error_message = str(e)
+                    await session.commit()
+
                 raise
 
 
