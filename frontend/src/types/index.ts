@@ -109,6 +109,7 @@ export interface Document {
   id: string;
   uploaded_by_user_id: string;
   organization_id: string | null;
+  patient_id: string | null;
   filename: string;
   original_filename: string;
   content_type: string;

@@ -586,6 +586,17 @@ async listPatients(): Promise<Patient[]> {
   return this.request<Patient[]>('/patients');
 }
 
+async createPatient(data: {
+  full_name: string;
+  email: string;
+  password: string;
+}): Promise<Patient> {
+  return this.request<Patient>('/patients', {
+    method: 'POST',
+    body: JSON.stringify(data),
+  });
+}
+
 async getPatient(id: string): Promise<PatientDetail> {
   return this.request<PatientDetail>(`/patients/${id}`);
 }

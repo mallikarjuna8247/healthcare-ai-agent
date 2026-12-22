@@ -14,10 +14,49 @@ from app.schemas.patient import (
     PatientResponse,
     PatientDetailResponse,
     PatientAppointmentResponse,
+    PatientCreateRequest
 )
+from app.security.password import hash_password
 from app.security.auth import get_current_active_user
 
+
 router = APIRouter()
+
+@router.post(
+    "",
+    response_model=PatientResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+async def create_patient(
+    patient_data: PatientCreateRequest,
+    current_user: Annotated[User, Depends(get_current_active_user)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+):
+    """Create a patient in the authenticated doctor's organization."""
+    ensure_doctor(current_user)
+
+    email = str(patient_data.email).strip().lower()
+    existing = await db.execute(select(User).where(User.email == email))
+    if existing.scalar_one_or_none() is not None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="A user with this email address already exists.",
+        )
+
+    patient = User(
+        email=email,
+        hashed_password=hash_password(patient_data.password),
+        full_name=patient_data.full_name.strip(),
+        role=Role.PATIENT,
+        organization_id=current_user.organization_id,
+        is_active=True,
+        is_verified=True,
+    )
+    db.add(patient)
+    await db.commit()
+    await db.refresh(patient)
+    return patient
+
 
 
 def ensure_doctor(current_user: User) -> None:
