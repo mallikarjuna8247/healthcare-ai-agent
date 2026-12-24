@@ -73,6 +73,7 @@ async def test_tool_node_injects_trusted_patient_context(monkeypatch):
     mock_rag_retrieve.assert_awaited_once_with(
         query="Find cardiology history",
         user_id=user_id,
+        user_role="doctor",
         k=4,
         document_type=None,
         specialty=None,

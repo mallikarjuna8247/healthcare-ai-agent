@@ -296,6 +296,15 @@ class DoctorAssistantAgent:
         if patient_id is None:
             raise ValueError("Authorized patient context is required.")
 
+        # Independently verify doctor-patient assignment.
+        async with AsyncSessionLocal() as db:
+            patient_id = await verify_doctor_patient_assignment(
+                db=db,
+                doctor_id=user_id,
+                patient_id=patient_id,
+                organization_id=organization_id,
+            )
+
         initial_state = AgentState(
             messages=[HumanMessage(content=message)],
             user_id=user_id,

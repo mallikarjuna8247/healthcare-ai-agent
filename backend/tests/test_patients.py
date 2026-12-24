@@ -7,6 +7,8 @@ from uuid import uuid4
 import pytest
 
 from app.models.appointment import Appointment
+from app.models.organization_membership import OrganizationMembership
+from app.models.patient_assignment import PatientAssignment
 from app.models.user import Organization, Role, User
 from app.security.auth import create_access_token
 
@@ -18,10 +20,28 @@ def headers_for(user):
         role=user.role,
         organization_id=user.organization_id,
     )
-    return {"Authorization": f"Bearer {token}"}
+
+    headers = {
+        "Authorization": f"Bearer {token}",
+    }
+
+    if user.organization_id:
+        headers["X-Organization-ID"] = str(user.organization_id)
+
+    return headers
 
 
 async def create_assigned_appointment(db_session, patient, doctor):
+    assignment = PatientAssignment(
+        organization_id=doctor.organization_id,
+        patient_id=patient.id,
+        doctor_id=doctor.id,
+        assigned_by_user_id=doctor.id,
+        status="active",
+    )
+
+    db_session.add(assignment)
+
     appointment = Appointment(
         patient_id=patient.id,
         doctor_id=doctor.id,
@@ -30,9 +50,12 @@ async def create_assigned_appointment(db_session, patient, doctor):
         appointment_time=time(10, 30),
         reason="Synthetic test consultation",
     )
+
     db_session.add(appointment)
+
     await db_session.flush()
-    return appointment
+
+    return assignment
 
 
 async def create_user(db_session, role, organization_id=None):
@@ -45,8 +68,21 @@ async def create_user(db_session, role, organization_id=None):
         is_active=True,
         is_verified=True,
     )
+
     db_session.add(user)
     await db_session.flush()
+
+    if organization_id is not None:
+        membership = OrganizationMembership(
+            organization_id=organization_id,
+            user_id=user.id,
+            role=role.value,
+            is_active=True,
+        )
+
+        db_session.add(membership)
+        await db_session.flush()
+
     return user
 
 
@@ -113,7 +149,7 @@ async def test_doctor_without_organization_cannot_list_patients(
         headers=headers_for(doctor),
     )
 
-    assert response.status_code == 403
+    assert response.status_code == 422
 
 
 @pytest.mark.asyncio

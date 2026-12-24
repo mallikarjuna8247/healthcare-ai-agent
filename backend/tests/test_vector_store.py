@@ -305,7 +305,7 @@ async def test_similarity_search_applies_filters():
     assert "d.document_type = :document_type" in sql_query
     assert "d.specialty = :specialty" in sql_query
     assert "d.patient_id = :patient_id" in sql_query
-    assert "d.organization_id IS NOT DISTINCT FROM :organization_id" in sql_query
+    assert "d.organization_id = :organization_id" in sql_query
 
     assert params["patient_id"] == str(patient_id)
     assert params["organization_id"] == str(organization_id)
@@ -320,7 +320,7 @@ async def test_similarity_search_applies_filters():
     assert params["specialty"] == "cardiology"
     assert params["organization_id"] == str(organization_id)
     assert "d.patient_id = :patient_id" in sql_query
-    assert "d.organization_id IS NOT DISTINCT FROM :organization_id" in sql_query
+    assert "d.organization_id = :organization_id" in sql_query
 
     assert params["patient_id"] == str(patient_id)
 

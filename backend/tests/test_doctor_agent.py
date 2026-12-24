@@ -6,6 +6,7 @@ from langchain_core.messages import AIMessage
 
 from app.agents.doctor_agent import DoctorAssistantAgent
 from app.agents.state import AgentConfig
+from unittest.mock import AsyncMock, patch
 
 
 class CapturingGraph:
@@ -36,6 +37,8 @@ class CapturingGraph:
 
 
 @pytest.mark.asyncio
+
+@pytest.mark.asyncio
 async def test_doctor_agent_preserves_authorized_patient_context():
     doctor_id = uuid4()
     patient_id = uuid4()
@@ -50,14 +53,38 @@ async def test_doctor_agent_preserves_authorized_patient_context():
 
     events = []
 
-    async for event in agent.astream(
-        message="Review this patient's cardiology report.",
-        user_id=doctor_id,
-        organization_id=organization_id,
-        user_role="doctor",
-        patient_id=patient_id,
-    ):
-        events.append(event)
+    # Mock the database session and authorization service.
+    with patch(
+        "app.agents.doctor_agent.AsyncSessionLocal"
+    ) as mock_session_local, patch(
+        "app.agents.doctor_agent.verify_doctor_patient_assignment",
+        new_callable=AsyncMock,
+    ) as mock_verify:
+
+        mock_db = AsyncMock()
+
+        # Configure the async database session context manager.
+        mock_session_local.return_value.__aenter__.return_value = mock_db
+
+        # Simulate successful patient assignment authorization.
+        mock_verify.return_value = patient_id
+
+        async for event in agent.astream(
+            message="Review this patient's cardiology report.",
+            user_id=doctor_id,
+            organization_id=organization_id,
+            user_role="doctor",
+            patient_id=patient_id,
+        ):
+            events.append(event)
+
+        # Verify that assignment authorization was performed.
+        mock_verify.assert_awaited_once_with(
+            db=mock_db,
+            doctor_id=doctor_id,
+            patient_id=patient_id,
+            organization_id=organization_id,
+        )
 
     # Verify the trusted context passed into LangGraph.
     assert fake_graph.initial_state is not None
@@ -81,9 +108,11 @@ async def test_doctor_agent_preserves_authorized_patient_context():
     assert events[-1].content == "Patient report reviewed."
 
 
+
 @pytest.mark.asyncio
 async def test_doctor_agent_rejects_missing_patient_context():
     doctor_id = uuid4()
+    organization_id = uuid4()
 
     fake_graph = CapturingGraph()
 
@@ -98,6 +127,8 @@ async def test_doctor_agent_rejects_missing_patient_context():
         async for _ in agent.astream(
             message="Review this patient's report.",
             user_id=doctor_id,
+            organization_id=organization_id,
+            user_role="doctor",
             patient_id=None,
         ):
             pass

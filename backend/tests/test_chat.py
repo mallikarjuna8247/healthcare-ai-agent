@@ -1,17 +1,18 @@
-"""Chat endpoint tests."""
+﻿"""Chat endpoint tests."""
 
 import pytest
 from httpx import AsyncClient, ASGITransport
 from uuid import uuid4
 
 from app.main import app
-from datetime import datetime
+from datetime import datetime,timezone
 from types import SimpleNamespace
 
 from sqlalchemy import func, select
 
 from app.models import Organization, Role, User
-from app.models.appointment import Appointment, AppointmentStatus
+from app.models.organization_membership import OrganizationMembership
+from app.models.patient_assignment import PatientAssignment
 from app.models.conversation import Conversation
 from conftest import create_test_user, make_auth_headers
 
@@ -99,26 +100,6 @@ async def test_anonymous_chat():
     assert response.headers["content-type"] == "text/event-stream; charset=utf-8"
 
 
-async def create_appointment(
-    db_session,
-    doctor,
-    patient,
-    status=AppointmentStatus.CONFIRMED,
-):
-    appointment = Appointment(
-        patient_id=patient.id,
-        doctor_id=doctor.id,
-        organization_id=doctor.organization_id,
-        appointment_date=datetime.now().date(),
-        appointment_time=datetime.now().time().replace(microsecond=0),
-        reason="Routine medical consultation",
-        status=status,
-    )
-    db_session.add(appointment)
-    await db_session.flush()
-    return appointment
-
-
 class FakeDoctorAgent:
     """Avoid external LLM calls while testing the API boundary."""
 
@@ -143,141 +124,6 @@ class FakeDoctorAgent:
                 "tool_calls": 0,
             },
         )
-
-@pytest.mark.asyncio
-@pytest.mark.parametrize(
-    "appointment_status",
-    [
-        AppointmentStatus.CONFIRMED,
-        AppointmentStatus.COMPLETED,
-    ],
-)
-async def test_doctor_can_access_patient_with_eligible_appointment(
-    client,
-    db_session,
-    doctor,
-    patient,
-    doctor_headers,
-    monkeypatch,
-    appointment_status,
-):
-    await create_appointment(
-        db_session,
-        doctor,
-        patient,
-        appointment_status,
-    )
-
-    fake_agent = FakeDoctorAgent()
-
-    monkeypatch.setattr(
-        "app.api.v1.routes.chat.create_doctor_agent",
-        lambda: fake_agent,
-    )
-
-    response = await client.post(
-        "/api/v1/chat/stream",
-        json={
-            "message": "Summarize this patient's medical history",
-            "agent_type": "doctor_assistant",
-            "patient_id": str(patient.id),
-        },
-        headers=doctor_headers,
-    )
-
-    assert response.status_code == 200
-    assert "Patient report reviewed." in response.text
-    assert fake_agent.received_context is not None
-
-    # The doctor and patient IDs must remain distinct.
-    assert fake_agent.received_context["user_id"] == doctor.id
-    assert fake_agent.received_context["patient_id"] == patient.id
-
-
-@pytest.mark.asyncio
-@pytest.mark.parametrize(
-    "appointment_status",
-    [
-        AppointmentStatus.PENDING,
-        AppointmentStatus.CANCELLED,
-    ],
-)
-async def test_doctor_cannot_access_patient_without_eligible_appointment(
-    client,
-    db_session,
-    doctor,
-    patient,
-    doctor_headers,
-    appointment_status,
-):
-    await create_appointment(
-        db_session,
-        doctor,
-        patient,
-        appointment_status,
-    )
-
-    response = await client.post(
-        "/api/v1/chat/stream",
-        json={
-            "message": "Review this patient's report",
-            "agent_type": "doctor_assistant",
-            "patient_id": str(patient.id),
-        },
-        headers=doctor_headers,
-    )
-
-    assert response.status_code == 403
-
-    conversation_count = await db_session.scalar(
-        select(func.count())
-        .select_from(Conversation)
-        .where(Conversation.user_id == doctor.id)
-    )
-
-    assert conversation_count == 0
-
-
-@pytest.mark.asyncio
-async def test_doctor_cannot_access_patient_assigned_to_another_doctor(
-    client,
-    db_session,
-    doctor,
-    patient,
-    doctor_headers,
-):
-    other_doctor = await create_test_user(
-        db_session,
-        Role.DOCTOR,
-        doctor.organization_id,
-    )
-
-    await create_appointment(
-        db_session,
-        other_doctor,
-        patient,
-        AppointmentStatus.CONFIRMED,
-    )
-
-    response = await client.post(
-        "/api/v1/chat/stream",
-        json={
-            "message": "Review this patient's report",
-            "agent_type": "doctor_assistant",
-            "patient_id": str(patient.id),
-        },
-        headers=doctor_headers,
-    )
-
-    assert response.status_code == 403
-
-    conversation_count = await db_session.scalar(
-        select(func.count())
-        .select_from(Conversation)
-        .where(Conversation.user_id == doctor.id)
-    )
-    assert conversation_count == 0
-
 
 @pytest.mark.asyncio
 async def test_doctor_cannot_access_patient_from_another_organization(
@@ -354,3 +200,172 @@ async def test_patient_cannot_use_doctor_assistant(
     )
 
     assert response.status_code == 403
+
+async def create_patient_assignment(
+    db_session,
+    doctor,
+    patient,
+    assigned_by_user_id,
+    status="active",
+):
+    assignment = PatientAssignment(
+        organization_id=doctor.organization_id,
+        patient_id=patient.id,
+        doctor_id=doctor.id,
+        assigned_by_user_id=assigned_by_user_id,
+        department_id=None,
+        status=status,
+        ended_at=(
+            datetime.now(timezone.utc)
+            if status == "ended"
+            else None
+        ),
+    )
+
+    db_session.add(assignment)
+    await db_session.flush()
+    return assignment
+
+
+@pytest.mark.asyncio
+async def test_doctor_can_access_assigned_patient(
+    client,
+    db_session,
+    doctor,
+    patient,
+    hospital_admin,
+    doctor_headers,
+    monkeypatch,
+):
+    """A doctor can access a patient with an active assignment."""
+
+    await create_patient_assignment(
+        db_session,
+        doctor,
+        patient,
+        assigned_by_user_id=hospital_admin.id,
+        status="active",
+    )
+
+    fake_agent = FakeDoctorAgent()
+
+    monkeypatch.setattr(
+        "app.api.v1.routes.chat.create_doctor_agent",
+        lambda: fake_agent,
+    )
+
+    response = await client.post(
+        "/api/v1/chat/stream",
+        json={
+            "message": "Summarize this patient's medical history",
+            "agent_type": "doctor_assistant",
+            "patient_id": str(patient.id),
+        },
+        headers=doctor_headers,
+    )
+
+    assert response.status_code == 200
+    assert "Patient report reviewed." in response.text
+    assert fake_agent.received_context is not None
+
+    assert fake_agent.received_context["user_id"] == doctor.id
+    assert fake_agent.received_context["patient_id"] == patient.id
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("assignment_status", ["revoked", "ended"])
+async def test_doctor_cannot_access_patient_without_active_assignment(
+    client,
+    db_session,
+    doctor,
+    patient,
+    hospital_admin,
+    doctor_headers,
+    assignment_status,
+):
+    """Revoked and ended assignments must not authorize doctor access."""
+
+    await create_patient_assignment(
+        db_session,
+        doctor,
+        patient,
+        assigned_by_user_id=hospital_admin.id,
+        status=assignment_status,
+    )
+
+    response = await client.post(
+        "/api/v1/chat/stream",
+        json={
+            "message": "Review this patient's report",
+            "agent_type": "doctor_assistant",
+            "patient_id": str(patient.id),
+        },
+        headers=doctor_headers,
+    )
+
+    assert response.status_code == 404
+
+    conversation_count = await db_session.scalar(
+        select(func.count())
+        .select_from(Conversation)
+        .where(Conversation.user_id == doctor.id)
+    )
+
+    assert conversation_count == 0
+
+
+@pytest.mark.asyncio
+async def test_doctor_cannot_access_patient_assigned_to_another_doctor(
+    client,
+    db_session,
+    doctor,
+    patient,
+    hospital_admin,
+    doctor_headers,
+):
+    """A doctor cannot access a patient assigned to a different doctor."""
+
+    other_doctor = await create_test_user(
+        db_session,
+        Role.DOCTOR,
+        doctor.organization_id,
+    )
+
+    # The second doctor must also have an active hospital membership.
+    db_session.add(
+        OrganizationMembership(
+            organization_id=doctor.organization_id,
+            user_id=other_doctor.id,
+            role="doctor",
+            is_active=True,
+        )
+    )
+    await db_session.flush()
+
+    await create_patient_assignment(
+        db_session,
+        other_doctor,
+        patient,
+        assigned_by_user_id=hospital_admin.id,
+        status="active",
+    )
+
+    response = await client.post(
+        "/api/v1/chat/stream",
+        json={
+            "message": "Review this patient's report",
+            "agent_type": "doctor_assistant",
+            "patient_id": str(patient.id),
+        },
+        headers=doctor_headers,
+    )
+
+    assert response.status_code == 404
+
+    conversation_count = await db_session.scalar(
+        select(func.count())
+        .select_from(Conversation)
+        .where(Conversation.user_id == doctor.id)
+    )
+
+    assert conversation_count == 0

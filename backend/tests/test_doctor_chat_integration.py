@@ -10,6 +10,8 @@ import json
 import uuid
 from datetime import datetime
 from unittest.mock import AsyncMock, MagicMock
+from datetime import datetime, timezone
+from sqlalchemy import select
 
 import pytest
 
@@ -18,9 +20,40 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.agents.tools import rag_tool
 from app.models import Role, User
-from app.models.appointment import Appointment, AppointmentStatus
+from app.models.organization_membership import OrganizationMembership
+from app.models.patient_assignment import PatientAssignment
 from app.models.document import Document, DocumentChunk, DocumentStatus
 from app.services.vector_store import VectorStoreService
+from app.models.user import User, Role
+from app.models.user import User, Role, Organization
+from app.models.organization_membership import OrganizationMembership
+from app.models.patient_assignment import PatientAssignment
+from unittest.mock import MagicMock
+import uuid
+import pytest
+
+async def set_membership_active(
+    db_session,
+    user,
+    organization_id,
+    is_active,
+):
+    membership = await db_session.scalar(
+        select(OrganizationMembership).where(
+            OrganizationMembership.organization_id == organization_id,
+            OrganizationMembership.user_id == user.id,
+        )
+    )
+
+    assert membership is not None, (
+        f"Membership not found for user {user.id}"
+    )
+
+    membership.is_active = is_active
+
+    await db_session.flush()
+
+    return membership
 
 
 class FakeDoctorChatModel:
@@ -81,18 +114,41 @@ class FakeDoctorChatModel:
         )
 
 
+async def set_membership_active(
+    db_session,
+    user,
+    organization_id,
+    is_active,
+):
+    membership = await db_session.scalar(
+        select(OrganizationMembership).where(
+            OrganizationMembership.organization_id == organization_id,
+            OrganizationMembership.user_id == user.id,
+        )
+    )
+
+    assert membership is not None, (
+        f"Membership not found for user {user.id}"
+    )
+
+    membership.is_active = is_active
+    await db_session.flush()
+    return membership
+
 @pytest.mark.asyncio
 async def test_doctor_chat_runs_real_agent_and_patient_scoped_rag(
     client,
     db_session,
     doctor,
     patient,
+    hospital_admin,
     doctor_headers,
     monkeypatch,
 ):
     """Verify the complete doctor-chat pipeline and patient isolation."""
 
-    # 1. Bind vector-store database operations to the test transaction.
+    # 1. Bind vector-store and doctor-agent database operations
+    #    to the same isolated test transaction.
     test_session_factory = async_sessionmaker(
         bind=db_session.bind,
         class_=AsyncSession,
@@ -102,6 +158,11 @@ async def test_doctor_chat_runs_real_agent_and_patient_scoped_rag(
 
     monkeypatch.setattr(
         "app.services.vector_store.AsyncSessionLocal",
+        test_session_factory,
+    )
+
+    monkeypatch.setattr(
+        "app.agents.doctor_agent.AsyncSessionLocal",
         test_session_factory,
     )
 
@@ -119,21 +180,20 @@ async def test_doctor_chat_runs_real_agent_and_patient_scoped_rag(
     db_session.add(patient_b)
     await db_session.flush()
 
-    # 3. Create a confirmed appointment for the doctor and Patient A.
-    appointment = Appointment(
+
+    # 4. Create an active doctor-patient assignment.
+    assignment = PatientAssignment(
+        organization_id=doctor.organization_id,
         patient_id=patient.id,
         doctor_id=doctor.id,
-        organization_id=doctor.organization_id,
-        appointment_date=datetime.now().date(),
-        appointment_time=datetime.now().time().replace(microsecond=0),
-        reason="Integration test consultation",
-        status=AppointmentStatus.CONFIRMED,
+        assigned_by_user_id=hospital_admin.id,
+        status="active",
     )
 
-    db_session.add(appointment)
+    db_session.add(assignment)
     await db_session.flush()
 
-    # 4. Create completed reports for both patients.
+    # 5. Create completed reports for both patients.
     document_a = Document(
         uploaded_by_user_id=patient.id,
         patient_id=patient.id,
@@ -167,7 +227,7 @@ async def test_doctor_chat_runs_real_agent_and_patient_scoped_rag(
     db_session.add_all([document_a, document_b])
     await db_session.flush()
 
-    # 5. Insert actual PostgreSQL pgvector records.
+    # 6. Insert actual PostgreSQL pgvector records.
     embedding = [1.0] + [0.0] * 1023
 
     db_session.add_all(
@@ -193,7 +253,7 @@ async def test_doctor_chat_runs_real_agent_and_patient_scoped_rag(
 
     await db_session.flush()
 
-    # 6. Mock embedding generation only.
+    # 7. Mock embedding generation only.
     #    Keep the actual VectorStoreService and PostgreSQL search.
     vector_store = VectorStoreService()
     vector_store.embedding_service = MagicMock()
@@ -207,7 +267,7 @@ async def test_doctor_chat_runs_real_agent_and_patient_scoped_rag(
         lambda: vector_store,
     )
 
-    # 7. Replace only the LLM provider.
+    # 8. Replace only the LLM provider.
     #    The actual DoctorAssistantAgent will still be constructed.
     fake_llm = FakeDoctorChatModel()
 
@@ -216,7 +276,7 @@ async def test_doctor_chat_runs_real_agent_and_patient_scoped_rag(
         lambda **kwargs: fake_llm,
     )
 
-    # 8. Call the actual authenticated FastAPI doctor-chat endpoint.
+    # 9. Call the actual authenticated FastAPI doctor-chat endpoint.
     response = await client.post(
         "/api/v1/chat/stream",
         json={
@@ -224,22 +284,25 @@ async def test_doctor_chat_runs_real_agent_and_patient_scoped_rag(
             "agent_type": "doctor_assistant",
             "patient_id": str(patient.id),
         },
-        headers=doctor_headers,
+        headers={
+            **doctor_headers,
+            "X-Organization-ID": str(doctor.organization_id),
+        },
     )
 
-    # 9. Verify the API and SSE response.
+    # 10. Verify the API and SSE response.
     assert response.status_code == 200
     assert "text/event-stream" in response.headers["content-type"]
 
     assert "patient_a_cardiology.txt" in response.text
     assert "patient_b_cardiology.txt" not in response.text
 
-    # 10. Verify that the actual LLM workflow executed:
+    # 11. Verify that the actual LLM workflow executed:
     #     first invocation = tool call
-    #     second invocation = final answer
+    #     second invocation = final answer.
     assert fake_llm.invocation_count == 2
 
-    # 11. Verify actual RAG results contain only Patient A.
+    # 12. Verify actual RAG results contain only Patient A.
     assert len(fake_llm.retrieved_results) == 1
 
     retrieved_document = fake_llm.retrieved_results[0]
@@ -259,62 +322,8 @@ async def test_doctor_chat_runs_real_agent_and_patient_scoped_rag(
     assert str(document_a.id) in returned_document_ids
     assert str(document_b.id) not in returned_document_ids
 
-    # 12. Verify the response includes the actual document citation.
+    # 13. Verify the response includes the actual document citation.
     assert str(document_a.id) in response.text
-
-
-
-@pytest.mark.asyncio
-async def test_doctor_chat_rejects_patient_without_eligible_appointment(
-    client,
-    db_session,
-    doctor,
-    patient,
-    doctor_headers,
-    monkeypatch,
-):
-    """Reject same-organization patients without an eligible appointment."""
-
-    # Create another active patient in the doctor's organization.
-    patient_b = User(
-        email=f"unauthorized_{uuid.uuid4().hex[:10]}@example.test",
-        hashed_password="not-used-in-token-auth-tests",
-        full_name="Unauthorized Test Patient",
-        role=Role.PATIENT,
-        organization_id=patient.organization_id,
-        is_active=True,
-        is_verified=True,
-    )
-
-    db_session.add(patient_b)
-    await db_session.flush()
-
-    # The Doctor Assistant must never be initialized for this request.
-    agent_factory = MagicMock(
-        side_effect=AssertionError(
-            "Doctor agent must not initialize for unauthorized patients."
-        )
-    )
-
-    monkeypatch.setattr(
-        "app.api.v1.routes.chat.create_doctor_agent",
-        agent_factory,
-    )
-
-    # Request access without creating an appointment for Patient B.
-    response = await client.post(
-        "/api/v1/chat/stream",
-        json={
-            "message": "Review this patient's medical records.",
-            "agent_type": "doctor_assistant",
-            "patient_id": str(patient_b.id),
-        },
-        headers=doctor_headers,
-    )
-
-    # Verify authorization rejects the request before agent execution.
-    assert response.status_code == 403
-    agent_factory.assert_not_called()
 
 
 
@@ -328,9 +337,13 @@ async def test_doctor_chat_rejects_patient_from_another_organization(
     doctor_headers,
     monkeypatch,
 ):
-    """Reject patients belonging to another organization."""
+    """Reject doctors attempting to access patients from another organization."""
 
     from app.models.user import Organization
+
+    # ---------------------------------------------------------
+    # 1. Create another organization
+    # ---------------------------------------------------------
 
     other_org = Organization(
         name="External Test Organization",
@@ -341,6 +354,10 @@ async def test_doctor_chat_rejects_patient_from_another_organization(
 
     db_session.add(other_org)
     await db_session.flush()
+
+    # ---------------------------------------------------------
+    # 2. Create a patient belonging to the other organization
+    # ---------------------------------------------------------
 
     patient_b = User(
         email=f"external_{uuid.uuid4().hex[:10]}@example.test",
@@ -355,6 +372,25 @@ async def test_doctor_chat_rejects_patient_from_another_organization(
     db_session.add(patient_b)
     await db_session.flush()
 
+    # ---------------------------------------------------------
+    # 3. Create active organization memberships
+    # ---------------------------------------------------------
+
+    db_session.add(
+        OrganizationMembership(
+            organization_id=other_org.id,
+            user_id=patient_b.id,
+            role="patient",
+            is_active=True,
+        )
+    )
+
+    await db_session.flush()
+
+    # ---------------------------------------------------------
+    # 4. Ensure doctor agent is never initialized
+    # ---------------------------------------------------------
+
     agent_factory = MagicMock(
         side_effect=AssertionError(
             "Doctor agent must not initialize for cross-organization access."
@@ -366,6 +402,10 @@ async def test_doctor_chat_rejects_patient_from_another_organization(
         agent_factory,
     )
 
+    # ---------------------------------------------------------
+    # 5. Send request using the doctor's organization
+    # ---------------------------------------------------------
+
     response = await client.post(
         "/api/v1/chat/stream",
         json={
@@ -373,10 +413,440 @@ async def test_doctor_chat_rejects_patient_from_another_organization(
             "agent_type": "doctor_assistant",
             "patient_id": str(patient_b.id),
         },
-        headers=doctor_headers,
+        headers={
+            **doctor_headers,
+            "X-Organization-ID": str(doctor.organization_id),
+        },
     )
 
+    # ---------------------------------------------------------
+    # 6. Verify cross-organization access is rejected
+    # ---------------------------------------------------------
+
     assert response.status_code == 404
+
     agent_factory.assert_not_called()
+
+
+
+
+@pytest.mark.asyncio
+async def test_doctor_chat_rejects_unassigned_patient(
+    client,
+    db_session,
+    doctor,
+    patient,
+    doctor_headers,
+    monkeypatch,
+):
+    """Reject same-organization patients without an active assignment."""
+
+    # ---------------------------------------------------------
+    # 1. Create another active patient in the doctor's hospital
+    # ---------------------------------------------------------
+
+    patient_b = User(
+        email=f"unauthorized_{uuid.uuid4().hex[:10]}@example.test",
+        hashed_password="not-used-in-token-auth-tests",
+        full_name="Unauthorized Test Patient",
+        role=Role.PATIENT,
+        organization_id=doctor.organization_id,
+        is_active=True,
+        is_verified=True,
+    )
+
+    db_session.add(patient_b)
+    await db_session.flush()
+
+    # ---------------------------------------------------------
+    # 2. Create active hospital memberships
+    # ---------------------------------------------------------
+
+    db_session.add(
+        OrganizationMembership(
+            organization_id=doctor.organization_id,
+            user_id=patient_b.id,
+            role="patient",
+            is_active=True,
+        )
+    )
+
+    await db_session.flush()
+
+    # ---------------------------------------------------------
+    # 3. Mock the doctor agent
+    # ---------------------------------------------------------
+
+    # The doctor agent must never initialize because this
+    # patient has no active assignment to this doctor.
+
+    agent_factory = MagicMock(
+        side_effect=AssertionError(
+            "Doctor agent must not initialize for unauthorized patients."
+        )
+    )
+
+    monkeypatch.setattr(
+        "app.api.v1.routes.chat.create_doctor_agent",
+        agent_factory,
+    )
+
+    # ---------------------------------------------------------
+    # 4. Send the doctor chat request
+    # ---------------------------------------------------------
+
+    response = await client.post(
+        "/api/v1/chat/stream",
+        json={
+            "message": "Review this patient's medical records.",
+            "agent_type": "doctor_assistant",
+            "patient_id": str(patient_b.id),
+        },
+        headers={
+            **doctor_headers,
+            "X-Organization-ID": str(doctor.organization_id),
+        },
+    )
+
+    # ---------------------------------------------------------
+    # 5. Verify authorization rejection
+    # ---------------------------------------------------------
+
+    assert response.status_code == 404
+
+    # Doctor agent must not be initialized for unauthorized access.
+    agent_factory.assert_not_called()
+
+
+
+@pytest.mark.asyncio
+async def test_doctor_chat_rejects_inactive_doctor_membership(
+    client,
+    db_session,
+    doctor,
+    patient,
+    doctor_headers,
+    monkeypatch,
+):
+    """Reject doctors whose hospital membership is inactive."""
+
+    # ---------------------------------------------------------
+    # 1. Create an inactive doctor membership
+    # ---------------------------------------------------------
+
+    await set_membership_active(
+        db_session=db_session,
+        user=doctor,
+        organization_id=doctor.organization_id,
+        is_active=False,
+    )
+
+    # ---------------------------------------------------------
+    # 2. Mock the doctor agent
+    # ---------------------------------------------------------
+
+    # The agent must never initialize because the doctor
+    # does not have an active hospital membership.
+
+    agent_factory = MagicMock(
+        side_effect=AssertionError(
+            "Doctor agent must not initialize for inactive memberships."
+        )
+    )
+
+    monkeypatch.setattr(
+        "app.api.v1.routes.chat.create_doctor_agent",
+        agent_factory,
+    )
+
+    # ---------------------------------------------------------
+    # 3. Send the doctor chat request
+    # ---------------------------------------------------------
+
+    response = await client.post(
+        "/api/v1/chat/stream",
+        json={
+            "message": "Review this patient's medical records.",
+            "agent_type": "doctor_assistant",
+            "patient_id": str(patient.id),
+        },
+        headers={
+            **doctor_headers,
+            "X-Organization-ID": str(doctor.organization_id),
+        },
+    )
+
+    # ---------------------------------------------------------
+    # 4. Verify authorization rejection
+    # ---------------------------------------------------------
+
+    assert response.status_code == 403
+
+    assert "active membership" in response.json()["detail"].lower()
+
+    # Doctor agent must never initialize.
+    agent_factory.assert_not_called()
+
+
+
+@pytest.mark.asyncio
+async def test_doctor_chat_rejects_inactive_patient_membership(
+    client,
+    db_session,
+    doctor,
+    patient,
+    hospital_admin,
+    doctor_headers,
+    monkeypatch,
+):
+    """Reject access when the patient's hospital membership is inactive."""
+
+    # ---------------------------------------------------------
+    # 1. Create active doctor membership
+    # ---------------------------------------------------------
+
+    await set_membership_active(
+        db_session=db_session,
+        user=patient,
+        organization_id=doctor.organization_id,
+        is_active=False,
+    )
+
+    # ---------------------------------------------------------
+    # 3. Create an active patient assignment
+    # ---------------------------------------------------------
+
+    assignment = PatientAssignment(
+        organization_id=doctor.organization_id,
+        patient_id=patient.id,
+        doctor_id=doctor.id,
+        assigned_by_user_id=hospital_admin.id,
+        department_id=None,
+        status="active",
+    )
+
+    db_session.add(assignment)
+    await db_session.flush()
+
+    # ---------------------------------------------------------
+    # 4. Mock the doctor agent
+    # ---------------------------------------------------------
+
+    agent_factory = MagicMock(
+        side_effect=AssertionError(
+            "Doctor agent must not initialize for an inactive patient membership."
+        )
+    )
+
+    monkeypatch.setattr(
+        "app.api.v1.routes.chat.create_doctor_agent",
+        agent_factory,
+    )
+
+    # ---------------------------------------------------------
+    # 5. Send doctor chat request
+    # ---------------------------------------------------------
+
+    response = await client.post(
+        "/api/v1/chat/stream",
+        json={
+            "message": "Review this patient's medical records.",
+            "agent_type": "doctor_assistant",
+            "patient_id": str(patient.id),
+        },
+        headers={
+            **doctor_headers,
+            "X-Organization-ID": str(doctor.organization_id),
+        },
+    )
+
+    # ---------------------------------------------------------
+    # 6. Verify authorization rejection
+    # ---------------------------------------------------------
+
+    assert response.status_code == 404
+
+    agent_factory.assert_not_called()
+
+
+
+
+@pytest.mark.asyncio
+async def test_doctor_chat_rejects_revoked_patient_assignment(
+    client,
+    db_session,
+    doctor,
+    patient,
+    hospital_admin,
+    doctor_headers,
+    monkeypatch,
+):
+    """Reject access when the doctor-patient assignment is revoked."""
+
+    # ---------------------------------------------------------
+    # 1. Create active doctor and patient memberships
+    # ---------------------------------------------------------
+
+    # 2. Create a revoked patient assignment
+
+    assignment = PatientAssignment(
+        organization_id=doctor.organization_id,
+        patient_id=patient.id,
+        doctor_id=doctor.id,
+        assigned_by_user_id=hospital_admin.id,
+        department_id=None,
+        status="revoked",
+    )
+
+    db_session.add(assignment)
+    await db_session.flush()
+
+    # ---------------------------------------------------------
+    # 2. Create a revoked patient assignment
+    # ---------------------------------------------------------
+
+    assignment = PatientAssignment(
+        organization_id=doctor.organization_id,
+        patient_id=patient.id,
+        doctor_id=doctor.id,
+        assigned_by_user_id=hospital_admin.id,
+        department_id=None,
+        status="revoked",
+    )
+
+    db_session.add(assignment)
+    await db_session.flush()
+
+    # ---------------------------------------------------------
+    # 3. Mock doctor agent
+    # ---------------------------------------------------------
+
+    agent_factory = MagicMock(
+        side_effect=AssertionError(
+            "Doctor agent must not initialize for revoked assignments."
+        )
+    )
+
+    monkeypatch.setattr(
+        "app.api.v1.routes.chat.create_doctor_agent",
+        agent_factory,
+    )
+
+    # ---------------------------------------------------------
+    # 4. Send doctor chat request
+    # ---------------------------------------------------------
+
+    response = await client.post(
+        "/api/v1/chat/stream",
+        json={
+            "message": "Review this patient's medical records.",
+            "agent_type": "doctor_assistant",
+            "patient_id": str(patient.id),
+        },
+        headers={
+            **doctor_headers,
+            "X-Organization-ID": str(doctor.organization_id),
+        },
+    )
+
+    # ---------------------------------------------------------
+    # 5. Verify authorization rejection
+    # ---------------------------------------------------------
+
+    assert response.status_code == 404
+
+    agent_factory.assert_not_called()
+
+
+
+
+@pytest.mark.asyncio
+async def test_doctor_chat_rejects_ended_patient_assignment(
+    client,
+    db_session,
+    doctor,
+    patient,
+    hospital_admin,
+    doctor_headers,
+    monkeypatch,
+):
+    """Reject access when the doctor-patient assignment has ended."""
+
+    # ---------------------------------------------------------
+    # 1. Create active doctor and patient memberships
+    # ---------------------------------------------------------
+
+    assignment = PatientAssignment(
+        organization_id=doctor.organization_id,
+        patient_id=patient.id,
+        doctor_id=doctor.id,
+        assigned_by_user_id=hospital_admin.id,
+        department_id=None,
+        status="revoked",
+    )
+
+    db_session.add(assignment)
+    await db_session.flush()
+
+    # ---------------------------------------------------------
+    # 2. Create an ended patient assignment
+    # ---------------------------------------------------------
+
+    assignment = PatientAssignment(
+        organization_id=doctor.organization_id,
+        patient_id=patient.id,
+        doctor_id=doctor.id,
+        assigned_by_user_id=hospital_admin.id,
+        department_id=None,
+        status="ended",
+        ended_at=datetime.now(timezone.utc),
+    )
+
+    db_session.add(assignment)
+    await db_session.flush()
+
+    # ---------------------------------------------------------
+    # 3. Mock doctor agent
+    # ---------------------------------------------------------
+
+    agent_factory = MagicMock(
+        side_effect=AssertionError(
+            "Doctor agent must not initialize for ended assignments."
+        )
+    )
+
+    monkeypatch.setattr(
+        "app.api.v1.routes.chat.create_doctor_agent",
+        agent_factory,
+    )
+
+    # ---------------------------------------------------------
+    # 4. Send doctor chat request
+    # ---------------------------------------------------------
+
+    response = await client.post(
+        "/api/v1/chat/stream",
+        json={
+            "message": "Review this patient's medical records.",
+            "agent_type": "doctor_assistant",
+            "patient_id": str(patient.id),
+        },
+        headers={
+            **doctor_headers,
+            "X-Organization-ID": str(doctor.organization_id),
+        },
+    )
+
+    # ---------------------------------------------------------
+    # 5. Verify authorization rejection
+    # ---------------------------------------------------------
+
+    assert response.status_code == 404
+
+    agent_factory.assert_not_called()
+
+
+
+
 
 

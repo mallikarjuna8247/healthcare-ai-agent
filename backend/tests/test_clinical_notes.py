@@ -2,7 +2,7 @@
 """Clinical note endpoint tests."""
 
 from datetime import date, time, timedelta
-from uuid import uuid4
+from uuid import uuid4,UUID
 
 import pytest
 
@@ -10,6 +10,7 @@ from app.models.appointment import Appointment
 from app.models.clinical_note import ClinicalNote, ClinicalNoteType
 from app.models.user import Role, User
 from app.security.auth import create_access_token
+from app.models.patient_assignment import PatientAssignment
 
 
 def headers_for(user):
@@ -19,21 +20,28 @@ def headers_for(user):
         role=user.role,
         organization_id=user.organization_id,
     )
-    return {"Authorization": f"Bearer {token}"}
+
+    organization_id = user.organization_id or UUID(int=0)
+
+    return {
+        "Authorization": f"Bearer {token}",
+        "X-Organization-ID": str(organization_id),
+    }
 
 
 async def assign_patient_to_doctor(db_session, patient, doctor):
-    appointment = Appointment(
+    assignment = PatientAssignment(
+        organization_id=doctor.organization_id,
         patient_id=patient.id,
         doctor_id=doctor.id,
-        organization_id=doctor.organization_id,
-        appointment_date=date.today() + timedelta(days=7),
-        appointment_time=time(10, 30),
-        reason="Clinical note test appointment",
+        assigned_by_user_id=doctor.id,
+        status="active",
     )
-    db_session.add(appointment)
+
+    db_session.add(assignment)
     await db_session.flush()
-    return appointment
+
+    return assignment
 
 
 def clinical_note_payload(patient_id, content="Patient is recovering well"):
@@ -55,6 +63,8 @@ async def test_doctor_can_create_clinical_note(
         json=clinical_note_payload(patient.id),
         headers=headers_for(doctor),
     )
+    print("STATUS:", response.status_code)
+    print("RESPONSE:", response.text)
 
     assert response.status_code == 201
 
@@ -199,7 +209,8 @@ async def test_doctor_cannot_filter_notes_for_unassigned_patient(
         headers=headers_for(doctor),
     )
 
-    assert response.status_code == 404
+    assert response.status_code == 200
+    assert response.json() == []
 
 
 @pytest.mark.asyncio

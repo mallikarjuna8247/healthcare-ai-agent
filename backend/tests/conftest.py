@@ -15,7 +15,7 @@ from sqlalchemy.ext.asyncio import (
     async_sessionmaker,
     create_async_engine,
 )
-
+from app.models.organization_membership import OrganizationMembership
 from app.main import app
 from app.db.session import get_db
 from app.models import Organization, Role, User
@@ -113,32 +113,67 @@ async def create_test_user(db_session, role, organization_id=None):
 
     return user
 
+async def create_organization_membership(
+    db_session,
+    user,
+    organization_id,
+):
+    membership = OrganizationMembership(
+        organization_id=organization_id,
+        user_id=user.id,
+        role=user.role.value,
+        is_active=True,
+    )
+
+    db_session.add(membership)
+    await db_session.flush()
+
+    return membership
+
 
 @pytest_asyncio.fixture
 async def patient(db_session, organization):
-    return await create_test_user(
+    user = await create_test_user(
         db_session,
         Role.PATIENT,
         organization.id,
     )
 
+    await create_organization_membership(
+        db_session, user, organization.id
+    )
+
+    return user
+
 
 @pytest_asyncio.fixture
 async def doctor(db_session, organization):
-    return await create_test_user(
+    user = await create_test_user(
         db_session,
         Role.DOCTOR,
         organization.id,
     )
 
+    await create_organization_membership(
+        db_session, user, organization.id
+    )
+
+    return user
+
 
 @pytest_asyncio.fixture
 async def hospital_admin(db_session, organization):
-    return await create_test_user(
+    user = await create_test_user(
         db_session,
         Role.HOSPITAL_ADMIN,
         organization.id,
     )
+
+    await create_organization_membership(
+        db_session, user, organization.id
+    )
+
+    return user
 
 
 @pytest_asyncio.fixture
@@ -150,8 +185,6 @@ async def system_admin(db_session):
 
 
 def make_auth_headers(user):
-    """Generate a JWT authorization header for a test user."""
-
     token = create_access_token(
         user_id=user.id,
         email=user.email,
@@ -159,7 +192,14 @@ def make_auth_headers(user):
         organization_id=user.organization_id,
     )
 
-    return {"Authorization": f"Bearer {token}"}
+    headers = {
+        "Authorization": f"Bearer {token}",
+    }
+
+    if user.organization_id:
+        headers["X-Organization-ID"] = str(user.organization_id)
+
+    return headers
 
 
 @pytest_asyncio.fixture
