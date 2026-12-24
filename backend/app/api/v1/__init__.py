@@ -8,6 +8,7 @@ from app.api.v1.routes import (
     chat,
     clinical_notes,
     conversations,
+    departments,  # New
     documents,
     doctors,
     medications,
@@ -50,4 +51,10 @@ api_router.include_router(
     doctors.router,
     prefix="/doctors",
     tags=["doctors"],
+)
+
+api_router.include_router(
+    departments.router,
+    prefix="/departments",
+    tags=["departments"],
 )
