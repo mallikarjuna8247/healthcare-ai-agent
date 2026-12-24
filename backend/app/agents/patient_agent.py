@@ -206,6 +206,7 @@ class PatientAssistantAgent:
         initial_state = AgentState(
             messages=[HumanMessage(content=message)],
             user_id=user_id,
+            patient_id=user_id,
             user_role=user_role,
             organization_id=organization_id,
             conversation_id=conversation_id,
@@ -250,6 +251,7 @@ class PatientAssistantAgent:
         initial_state = AgentState(
             messages=[HumanMessage(content=message)],
             user_id=user_id,
+            patient_id=user_id,
             user_role=user_role,
             organization_id=organization_id,
             conversation_id=conversation_id,

@@ -13,6 +13,8 @@ from langchain_core.messages import (
 from langchain_core.runnables import RunnableConfig
 from langgraph.graph import StateGraph, END
 from langgraph.prebuilt import ToolNode
+from app.db.session import AsyncSessionLocal
+from app.security.patient_access import verify_doctor_patient_assignment
 
 from app.agents.state import AgentState, AgentConfig, AgentMessage
 from app.agents.tools.rag_tool import retrieve_medical_knowledge
@@ -219,8 +221,22 @@ class DoctorAssistantAgent:
         if user_id is None:
             raise ValueError("Authenticated doctor context is required.")
 
+        if user_role != "doctor":
+            raise ValueError("Doctor role is required.")
+
+        if organization_id is None:
+            raise ValueError("Organization context is required.")
+
         if patient_id is None:
             raise ValueError("Authorized patient context is required.")
+
+        async with AsyncSessionLocal() as db:
+            patient_id = await verify_doctor_patient_assignment(
+                db=db,
+                doctor_id=user_id,
+                patient_id=patient_id,
+                organization_id=organization_id,
+            )
 
         initial_state = AgentState(
             messages=[HumanMessage(content=message)],
@@ -270,6 +286,12 @@ class DoctorAssistantAgent:
 
         if user_id is None:
             raise ValueError("Authenticated doctor context is required.")
+
+        if user_role != "doctor":
+            raise ValueError("Doctor role is required.")
+
+        if organization_id is None:
+            raise ValueError("Organization context is required.")
 
         if patient_id is None:
             raise ValueError("Authorized patient context is required.")

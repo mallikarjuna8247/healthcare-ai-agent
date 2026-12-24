@@ -14,28 +14,35 @@ from app.services.vector_store import VectorStoreService
 async def rag_retrieve(
     query: str,
     user_id: UUID,
+    user_role: str,
     k: int = 5,
     document_type: str | None = None,
     specialty: str | None = None,
     organization_id: UUID | None = None,
     patient_id: UUID | None = None,
 ) -> str:
-    """
-    Retrieve medical document chunks for one authorized patient.
-
-    Patient scope is mandatory. The uploader identity is not used
-    as a substitute for patient ownership.
-    """
+    """Retrieve medical documents within the authorized patient scope."""
 
     if user_id is None:
-        raise ValueError(
-            "Authenticated user context is required for RAG retrieval."
-        )
+        raise ValueError("Authenticated user context is required.")
 
     if patient_id is None:
-        raise ValueError(
-            "Patient context is required for RAG retrieval."
-        )
+        raise ValueError("Patient context is required.")
+
+    if user_role == "doctor":
+        if organization_id is None:
+            raise ValueError(
+                "Organization context is required for doctor RAG retrieval."
+            )
+
+    elif user_role == "patient":
+        if user_id != patient_id:
+            raise ValueError(
+                "Patients can retrieve only their own medical documents."
+            )
+
+    else:
+        raise ValueError("Unsupported user role for medical retrieval.")
 
     if not 1 <= k <= 20:
         raise ValueError("k must be between 1 and 20.")
@@ -69,6 +76,10 @@ async def retrieve_medical_knowledge(
         UUID | None,
         InjectedState("user_id"),
     ] = None,
+    user_role: Annotated[
+        str | None,
+        InjectedState("user_role"),
+    ] = None,
     organization_id: Annotated[
         UUID | None,
         InjectedState("organization_id"),
@@ -79,16 +90,17 @@ async def retrieve_medical_knowledge(
     ] = None,
 ) -> str:
     """
-    Search medical documents belonging exclusively to the
-    patient authorized by the application.
+    Search medical documents using trusted LangGraph state.
 
-    User, organization and patient IDs are injected from
-    trusted LangGraph state. Never request them from the user
-    or accept them as model-generated tool arguments.
+    Never accept user, role, organization or patient IDs
+    as model-generated tool arguments.
     """
 
     if user_id is None:
         raise ValueError("Authenticated user context is missing.")
+
+    if user_role is None:
+        raise ValueError("Authenticated user role is missing.")
 
     if patient_id is None:
         raise ValueError("Authorized patient context is missing.")
@@ -96,6 +108,7 @@ async def retrieve_medical_knowledge(
     return await rag_retrieve(
         query=query,
         user_id=user_id,
+        user_role=user_role,
         k=k,
         document_type=None,
         specialty=None,

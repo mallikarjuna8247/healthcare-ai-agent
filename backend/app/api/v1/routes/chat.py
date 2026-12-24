@@ -7,88 +7,25 @@ import uuid
 
 from datetime import datetime, timezone
 from typing import Annotated, AsyncGenerator
-
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, Header, HTTPException, status
 from fastapi.responses import StreamingResponse
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from app.security.organization_context import get_current_organization
 
 from app.agents.patient_agent import create_patient_agent
 from app.agents.doctor_agent import create_doctor_agent
 from app.core.config import settings
 from app.db.session import get_db
 from app.models.conversation import Conversation, Message, MessageRole
-from app.models.user import User
 from app.schemas.chat import ChatRequest, ChatResponse, ChatStreamChunk
 from app.security.auth import get_current_active_user
-from app.models.appointment import Appointment, AppointmentStatus
+from app.security.organization_context import get_current_organization
 from app.models.user import User, Role
+from app.security.patient_access import verify_doctor_patient_assignment
 
 
 router = APIRouter()
-
-async def validate_doctor_patient_access(
-    doctor: User,
-    patient_id: uuid.UUID | None,
-    db: AsyncSession,
-) -> uuid.UUID:
-    """
-    Validate that a doctor can access a patient's medical records.
-
-    Only confirmed and completed appointments grant access.
-    """
-
-    if patient_id is None:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="patient_id is required for Doctor Assistant.",
-        )
-
-    if doctor.organization_id is None:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Doctor is not associated with an organization.",
-        )
-
-    # Verify that the selected patient exists, is active,
-    # and belongs to the doctor's organization.
-    patient_result = await db.execute(
-        select(User).where(
-            User.id == patient_id,
-            User.role == Role.PATIENT,
-            User.organization_id == doctor.organization_id,
-            User.is_active.is_(True),
-        )
-    )
-
-    patient = patient_result.scalar_one_or_none()
-
-    if patient is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Patient not found.",
-        )
-
-    # Verify an eligible appointment between this doctor and patient.
-    appointment_result = await db.execute(
-        select(Appointment.id).where(
-            Appointment.patient_id == patient_id,
-            Appointment.doctor_id == doctor.id,
-            Appointment.organization_id == doctor.organization_id,
-            Appointment.status.in_([
-                AppointmentStatus.CONFIRMED,
-                AppointmentStatus.COMPLETED,
-            ]),
-        ).limit(1)
-    )
-
-    if appointment_result.scalar_one_or_none() is None:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="You are not authorized to access this patient's records.",
-        )
-
-    return patient.id
 
 
 # ============================================================
@@ -183,6 +120,10 @@ async def chat_non_streaming(
 async def chat_streaming(
     chat_request: ChatRequest,
     current_user: Annotated[User, Depends(get_current_active_user)],
+    organization_id: uuid.UUID | None = Header(
+        default=None,
+        alias="X-Organization-ID",
+    ),
     db: AsyncSession = Depends(get_db),
 ):
     """Streaming chat endpoint using SSE."""
@@ -212,20 +153,47 @@ async def chat_streaming(
             detail="Patient AI Assistant is available to patients only.",
         )
 
-    # Resolve the trusted patient scope before creating or persisting
-    # any conversation messages.
+    # Resolve trusted patient and organization context.
+
+    organization = None
+
     if requested_agent == "doctor_assistant":
-        authorized_patient_id = await validate_doctor_patient_access(
-            doctor=current_user,
-            patient_id=chat_request.patient_id,
+
+        if organization_id is None:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="X-Organization-ID header is required for Doctor Assistant.",
+            )
+
+        organization = await get_current_organization(
+            organization_id=organization_id,
+            current_user=current_user,
             db=db,
+        )
+
+        if organization.role != "doctor":
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Doctor role is required in this hospital.",
+            )
+
+        if chat_request.patient_id is None:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="patient_id is required for Doctor Assistant.",
+            )
+
+        authorized_patient_id = await verify_doctor_patient_assignment(
+            db=db,
+            doctor_id=current_user.id,
+            patient_id=chat_request.patient_id,
+            organization_id=organization.organization_id,
         )
 
         agent = create_doctor_agent()
 
     else:
-        # Patient assistant can only access the authenticated
-        # patient's own documents.
+        # Patients can access only their own patient records.
         authorized_patient_id = current_user.id
 
         agent = create_patient_agent()
@@ -314,7 +282,11 @@ async def chat_streaming(
                 message=chat_request.message,
                 user_id=current_user.id,
                 conversation_id=conversation_id,
-                organization_id=current_user.organization_id,
+                organization_id=(
+                    organization.organization_id
+                    if organization is not None
+                    else None
+                ),
                 user_role=current_user.role.value,
                 patient_id=authorized_patient_id,
             ):

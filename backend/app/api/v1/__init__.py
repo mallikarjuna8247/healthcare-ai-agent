@@ -9,9 +9,11 @@ from app.api.v1.routes import (
     clinical_notes,
     conversations,
     departments,  # New
+    doctor_departments,
     documents,
     doctors,
     medications,
+    patient_assignments,
     patients,
     system,
 )
@@ -57,4 +59,15 @@ api_router.include_router(
     departments.router,
     prefix="/departments",
     tags=["departments"],
+)
+
+api_router.include_router(
+    doctor_departments.router,
+    tags=["doctor-departments"],
+)
+
+api_router.include_router(
+    patient_assignments.router,
+    prefix="/patient-assignments",
+    tags=["patient-assignments"],
 )

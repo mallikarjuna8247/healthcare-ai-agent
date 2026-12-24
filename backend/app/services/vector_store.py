@@ -92,17 +92,17 @@ class VectorStoreService:
 
         filters = [
             "d.patient_id = :patient_id",
-            "d.organization_id IS NOT DISTINCT FROM :organization_id",
         ]
 
         params = {
             "query_embedding": query_embedding,
             "k": k,
             "patient_id": str(patient_id),
-            "organization_id": (
-                str(organization_id) if organization_id is not None else None
-            ),
         }
+
+        if organization_id is not None:
+            filters.append("d.organization_id = :organization_id")
+            params["organization_id"] = str(organization_id)
 
         if document_type:
             filters.append("d.document_type = :document_type")

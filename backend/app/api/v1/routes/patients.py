@@ -1,3 +1,4 @@
+
 """Patient information endpoints for doctors."""
 
 from typing import Annotated
@@ -5,22 +6,65 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.session import get_db
 from app.models.appointment import Appointment
+from app.models.organization_membership import OrganizationMembership
+from app.models.patient_assignment import PatientAssignment
 from app.models.user import User, Role
 from app.schemas.patient import (
     PatientResponse,
     PatientDetailResponse,
     PatientAppointmentResponse,
-    PatientCreateRequest
+    PatientCreateRequest,
 )
 from app.security.password import hash_password
 from app.security.auth import get_current_active_user
+from app.security.organization_context import (
+    OrganizationContext,
+    require_organization_roles,
+)
 
 
 router = APIRouter()
+
+
+def assigned_patient_query(
+    patient_id: UUID | None,
+    doctor_id: UUID,
+    organization_id: UUID,
+):
+    """Build a query for patients actively assigned to this doctor."""
+
+    query = (
+        select(User)
+        .join(
+            PatientAssignment,
+            PatientAssignment.patient_id == User.id,
+        )
+        .join(
+            OrganizationMembership,
+            OrganizationMembership.user_id == User.id,
+        )
+        .where(
+            PatientAssignment.organization_id == organization_id,
+            PatientAssignment.doctor_id == doctor_id,
+            PatientAssignment.status == "active",
+            OrganizationMembership.organization_id == organization_id,
+            OrganizationMembership.role == "patient",
+            OrganizationMembership.is_active.is_(True),
+            User.role == Role.PATIENT,
+            User.is_active.is_(True),
+        )
+    )
+
+    if patient_id is not None:
+        query = query.where(User.id == patient_id)
+
+    return query
+
 
 @router.post(
     "",
@@ -29,15 +73,27 @@ router = APIRouter()
 )
 async def create_patient(
     patient_data: PatientCreateRequest,
-    current_user: Annotated[User, Depends(get_current_active_user)],
+    current_user: Annotated[
+        User,
+        Depends(get_current_active_user),
+    ],
+    organization: Annotated[
+        OrganizationContext,
+        Depends(require_organization_roles("doctor")),
+    ],
     db: Annotated[AsyncSession, Depends(get_db)],
 ):
-    """Create a patient in the authenticated doctor's organization."""
-    ensure_doctor(current_user)
+    """Create a patient account and hospital membership."""
+
+    organization_id = organization.organization_id
 
     email = str(patient_data.email).strip().lower()
-    existing = await db.execute(select(User).where(User.email == email))
-    if existing.scalar_one_or_none() is not None:
+
+    existing_result = await db.execute(
+        select(User).where(User.email == email)
+    )
+
+    if existing_result.scalar_one_or_none() is not None:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="A user with this email address already exists.",
@@ -48,31 +104,37 @@ async def create_patient(
         hashed_password=hash_password(patient_data.password),
         full_name=patient_data.full_name.strip(),
         role=Role.PATIENT,
-        organization_id=current_user.organization_id,
+        # Retained for compatibility with legacy code.
+        # Hospital authorization must use OrganizationMembership.
+        organization_id=organization_id,
         is_active=True,
         is_verified=True,
     )
-    db.add(patient)
-    await db.commit()
-    await db.refresh(patient)
+
+    try:
+        db.add(patient)
+        await db.flush()
+
+        membership = OrganizationMembership(
+            organization_id=organization_id,
+            user_id=patient.id,
+            role="patient",
+            is_active=True,
+        )
+
+        db.add(membership)
+
+        await db.commit()
+        await db.refresh(patient)
+
+    except IntegrityError:
+        await db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Patient account or hospital membership conflicts with an existing record.",
+        )
+
     return patient
-
-
-
-def ensure_doctor(current_user: User) -> None:
-    """Restrict patient information access to doctors."""
-
-    if current_user.role != Role.DOCTOR:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Only doctors can access patient information",
-        )
-
-    if current_user.organization_id is None:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Doctor is not associated with an organization",
-        )
 
 
 @router.get(
@@ -80,25 +142,23 @@ def ensure_doctor(current_user: User) -> None:
     response_model=list[PatientResponse],
 )
 async def list_patients(
-    current_user: Annotated[User, Depends(get_current_active_user)],
+    current_user: Annotated[
+        User,
+        Depends(get_current_active_user),
+    ],
+    organization: Annotated[
+        OrganizationContext,
+        Depends(require_organization_roles("doctor")),
+    ],
     db: Annotated[AsyncSession, Depends(get_db)],
 ):
-    """List patients who have appointments assigned to this doctor."""
+    """List patients actively assigned to this doctor."""
 
-    ensure_doctor(current_user)
-
-    query = (
-        select(User)
-        .join(Appointment, Appointment.patient_id == User.id)
-        .where(
-            Appointment.doctor_id == current_user.id,
-            Appointment.organization_id == current_user.organization_id,
-            User.organization_id == current_user.organization_id,
-            User.role == Role.PATIENT,
-        )
-        .distinct()
-        .order_by(User.created_at.desc())
-    )
+    query = assigned_patient_query(
+        patient_id=None,
+        doctor_id=current_user.id,
+        organization_id=organization.organization_id,
+    ).order_by(User.created_at.desc())
 
     result = await db.execute(query)
 
@@ -111,27 +171,26 @@ async def list_patients(
 )
 async def get_patient(
     patient_id: UUID,
-    current_user: Annotated[User, Depends(get_current_active_user)],
+    current_user: Annotated[
+        User,
+        Depends(get_current_active_user),
+    ],
+    organization: Annotated[
+        OrganizationContext,
+        Depends(require_organization_roles("doctor")),
+    ],
     db: Annotated[AsyncSession, Depends(get_db)],
 ):
-    """Retrieve a patient and their appointment history for this doctor."""
+    """Retrieve an actively assigned patient and appointment history."""
 
-    ensure_doctor(current_user)
-
-    patient_query = (
-        select(User)
-        .join(Appointment, Appointment.patient_id == User.id)
-        .where(
-            User.id == patient_id,
-            User.role == Role.PATIENT,
-            User.organization_id == current_user.organization_id,
-            Appointment.doctor_id == current_user.id,
-            Appointment.organization_id == current_user.organization_id,
-        )
+    patient_query = assigned_patient_query(
+        patient_id=patient_id,
+        doctor_id=current_user.id,
+        organization_id=organization.organization_id,
     )
 
     patient_result = await db.execute(patient_query)
-    patient = patient_result.scalars().first()
+    patient = patient_result.scalar_one_or_none()
 
     if patient is None:
         raise HTTPException(
@@ -144,7 +203,7 @@ async def get_patient(
         .where(
             Appointment.patient_id == patient_id,
             Appointment.doctor_id == current_user.id,
-            Appointment.organization_id == current_user.organization_id,
+            Appointment.organization_id == organization.organization_id,
         )
         .order_by(
             Appointment.appointment_date.desc(),
